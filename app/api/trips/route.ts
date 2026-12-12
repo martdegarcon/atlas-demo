@@ -1,4 +1,4 @@
-import { isAdmin, requireAdmin } from "@/lib/auth"
+import { tripAccess, requireAdmin } from "@/lib/auth"
 import { listTrips, replaceAllTrips, upsertTrip } from "@/lib/trips-repo"
 import { parseBulk, parseTrip } from "@/lib/validate"
 
@@ -6,7 +6,7 @@ export const dynamic = "force-dynamic"
 
 // Список поездок: гостю — только публичные, владельцу — все
 export async function GET() {
-  const trips = await listTrips({ includePrivate: await isAdmin() })
+  const trips = await listTrips(await tripAccess())
   return Response.json({ trips })
 }
 

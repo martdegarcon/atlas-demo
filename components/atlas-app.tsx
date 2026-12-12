@@ -10,7 +10,7 @@ import { citiesWithoutCountry, reverseCountry, withCountries } from "@/lib/geo"
 import { findCity, sortTrips, type City, type Entry, type Trip } from "@/lib/types"
 import { AddPlace } from "./add-place"
 import { cn, CityForm, EntryForm, normalizeBackup, Sheet, TripForm } from "./editors"
-import { Button, TextField, useFitVisualViewport } from "./ui"
+import { Button, Segmented, TextField, useFitVisualViewport } from "./ui"
 import { LIMITS } from "@/lib/limits"
 import { CaretLeftIcon, CaretRightIcon, DotsIcon, GlobeIcon, MagnifyingGlassIcon, MapPinIcon, NoteIcon, PathIcon, PlusIcon, XIcon } from "./icons"
 import { MapPanel, MorePanel, NotesPanel, PlacePanel, TripsPanel } from "./panels"
@@ -84,10 +84,12 @@ function useTheme() {
   return [theme, setTheme, resolved] as const
 }
 
-export function AtlasApp({ initialTrips, isAdmin, loginEnabled, initialTripId = null, initialCityId = null, startWithLogin = false }: {
+export function AtlasApp({ initialTrips, isAdmin, loginEnabled, isGuest = false, guestLoginEnabled = false, initialTripId = null, initialCityId = null, startWithLogin = false }: {
   initialTrips: Trip[]
   isAdmin: boolean
   loginEnabled: boolean
+  isGuest?: boolean
+  guestLoginEnabled?: boolean
   initialTripId?: string | null
   initialCityId?: string | null
   // адрес /admin: сразу окно входа
@@ -370,7 +372,8 @@ export function AtlasApp({ initialTrips, isAdmin, loginEnabled, initialTripId = 
 
   async function logout() {
     try { await api.logout() } catch {}
-    reloadPage()
+    if (isGuest) window.location.assign("/")
+    else reloadPage()
   }
 
   /* ---------- шторка: перетаскивание без «залипаний» ----------
@@ -462,10 +465,10 @@ export function AtlasApp({ initialTrips, isAdmin, loginEnabled, initialTripId = 
     const trip = trips.find((x) => x.id === editor.tripId)
     if (trip) editorNode = (
       <ShareSheet trip={trip} cityId={editor.cityId} lang={lang} isAdmin={isAdmin} onClose={close} onToast={(s) => showToast(s)}
-        onMakePublic={() => apply(trips.map((x) => (x.id === trip.id ? { ...x, isPublic: true } : x)), [trip.id])} />
+        onMakePublic={() => apply(trips.map((x) => (x.id === trip.id ? { ...x, isPublic: true, isGuestVisible: false } : x)), [trip.id])} />
     )
   } else if (editor?.type === "login") {
-    editorNode = <Sheet title={tr("loginTitle")} lang={lang} onClose={close}>{loginEnabled ? <LoginForm lang={lang} /> : <p className="px-1 pb-2 text-sm leading-relaxed text-muted-foreground">{tr("loginSetupHint")}</p>}</Sheet>
+    editorNode = <Sheet title={tr("loginTitle")} lang={lang} onClose={close}>{loginEnabled ? <LoginForm lang={lang} guestLoginEnabled={guestLoginEnabled} /> : <p className="px-1 pb-2 text-sm leading-relaxed text-muted-foreground">{tr("loginSetupHint")}</p>}</Sheet>
   }
 
   // Город в правой колонке (большой экран)
@@ -525,7 +528,7 @@ export function AtlasApp({ initialTrips, isAdmin, loginEnabled, initialTripId = 
         ) : tab === "notes" ? (
           <NotesPanel trips={trips} lang={lang} onSelectCity={goToCity} />
         ) : (
-          <MorePanel trips={trips} lang={lang} theme={theme} isAdmin={isAdmin} loginEnabled={loginEnabled}
+          <MorePanel trips={trips} lang={lang} theme={theme} isAdmin={isAdmin} isGuest={isGuest} loginEnabled={loginEnabled} guestLoginEnabled={guestLoginEnabled}
             onTheme={setTheme} onLang={setLang} onLogin={() => setEditor({ type: "login" })} onLogout={logout}
             onExport={exportData} onImport={importData} />
         )}
@@ -596,7 +599,8 @@ export function AtlasApp({ initialTrips, isAdmin, loginEnabled, initialTripId = 
   )
 }
 
-function LoginForm({ lang }: { lang: Lang }) {
+function LoginForm({ lang, guestLoginEnabled }: { lang: Lang; guestLoginEnabled: boolean }) {
+  const [role, setRole] = useState<"admin" | "guest">("admin")
   const [password, setPassword] = useState("")
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -607,7 +611,7 @@ function LoginForm({ lang }: { lang: Lang }) {
     setBusy(true)
     setError(null)
     try {
-      await api.login(password)
+      await api.login(password, role)
       reloadPage()
     } catch (err) {
       const code = err instanceof ApiError ? err.code : ""
@@ -618,6 +622,9 @@ function LoginForm({ lang }: { lang: Lang }) {
 
   return (
     <form onSubmit={submit} className="flex flex-col gap-3">
+      {guestLoginEnabled && <Segmented label={t(lang, "loginAs")} value={role}
+        options={[{ id: "guest", label: t(lang, "specialGuest") }, { id: "admin", label: t(lang, "ownerRole") }]}
+        onChange={(nextRole) => { setRole(nextRole); setPassword(""); setError(null) }} />}
       <TextField label={t(lang, "passwordLabel")} type="password" autoFocus autoComplete="current-password" maxLength={LIMITS.password}
         value={password} onChange={(e) => { setPassword(e.target.value); setError(null) }} error={error} />
       <Button type="submit" className="mt-1" disabled={!password || busy}>{t(lang, "loginAction")}</Button>

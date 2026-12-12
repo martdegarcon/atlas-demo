@@ -47,7 +47,7 @@ describe("клиент API", () => {
     await api.login("pw")
     await api.logout()
     expect(await api.resolveLink("https://maps.app.goo.gl/x")).toBe("https://www.google.com/maps/@1,2,3z")
-    expect(JSON.parse(fetchMock.mock.calls[0][1].body)).toEqual({ password: "pw" })
+    expect(JSON.parse(fetchMock.mock.calls[0][1].body)).toEqual({ password: "pw", role: "admin" })
     expect(fetchMock.mock.calls[1][0]).toBe("/api/auth/logout")
   })
 

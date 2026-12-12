@@ -90,6 +90,49 @@ describe("поездки: права", () => {
     expect(list.trips.map((t: { id: string }) => t.id)).not.toContain("georgia")
     expect((await tripRoute.GET(req("/api/trips/georgia"), ctx({ id: "georgia" }))).status).toBe(404)
   })
+  it("спецгость читает выбранные поездки и их фото, но не может редактировать", async () => {
+    vi.stubEnv("GUEST_PASSWORD", "guest-test-password")
+    try {
+      await signIn()
+      for (const id of ["guest-trip", "owner-trip"]) {
+        const photo = await (await photosRoute.POST(req("/api/photos", {
+          method: "POST", body: TINY_JPEG as BodyInit, headers: { "content-type": "image/jpeg" },
+        }))).json()
+        const trip = makeTrip({ id, isPublic: false, isGuestVisible: id === "guest-trip" })
+        trip.cities[0].id = id + "-city"
+        trip.cities[0].entries = [{ id: id + "-entry", photo: photo.url }]
+        expect((await tripsRoute.POST(req("/api/trips", { method: "POST", json: trip }))).status).toBe(200)
+      }
+      const ownerList = await (await tripsRoute.GET()).json()
+      const photoUrl = (id: string) => ownerList.trips.find((t: { id: string }) => t.id === id).cities[0].entries[0].photo
+      const readPhoto = (id: string) => {
+        const url = photoUrl(id)
+        return photoRoute.GET(req(url), ctx({ id: url.split("/").pop() }))
+      }
+      await logout.POST()
+      expect((await readPhoto("guest-trip")).status).toBe(404)
+      expect((await tripRoute.GET(req("/api/trips/guest-trip"), ctx({ id: "guest-trip" }))).status).toBe(404)
+      const wrongRole = await login.POST(req("/api/auth/login", {
+        method: "POST", json: { role: "admin", password: "guest-test-password" },
+      }))
+      expect(wrongRole.status).toBe(401)
+      const guest = await login.POST(req("/api/auth/login", {
+        method: "POST", json: { role: "guest", password: "guest-test-password" },
+      }))
+      expect(guest.status).toBe(200)
+      const guestList = await (await tripsRoute.GET()).json()
+      expect(guestList.trips.map((t: { id: string }) => t.id)).toContain("guest-trip")
+      expect(guestList.trips.map((t: { id: string }) => t.id)).not.toContain("owner-trip")
+      expect((await readPhoto("guest-trip")).status).toBe(200)
+      expect((await readPhoto("owner-trip")).status).toBe(404)
+      expect((await tripRoute.DELETE(req("/api/trips/guest-trip", { method: "DELETE" }), ctx({ id: "guest-trip" }))).status).toBe(401)
+      vi.stubEnv("GUEST_PASSWORD", "changed-password")
+      expect((await readPhoto("guest-trip")).status).toBe(404)
+    } finally {
+      vi.unstubAllEnvs()
+    }
+  })
+
   it.each([
     ["PUT поездки", () => tripRoute.PUT(req("/api/trips/georgia", { method: "PUT", json: makeTrip() }), ctx({ id: "georgia" }))],
     ["DELETE поездки", () => tripRoute.DELETE(req("/api/trips/japan-2025", { method: "DELETE" }), ctx({ id: "japan-2025" }))],
@@ -151,14 +194,14 @@ describe("фото", () => {
   const upload = (body: Uint8Array | string, type: string) =>
     photosRoute.POST(req("/api/photos", { method: "POST", body: body as BodyInit, headers: { "content-type": type } }))
 
-  it("JPEG и PNG загружаются и отдаются с вечным кешем", async () => {
+  it("JPEG и PNG загружаются и отдаются без публичного кеша", async () => {
     for (const [buf, type] of [[TINY_JPEG, "image/jpeg"], [TINY_PNG, "image/png"]] as const) {
       const { url } = await (await upload(buf, type)).json()
       const id = url.split("/").pop()
       const res = await photoRoute.GET(req(url), ctx({ id }))
       expect(res.status).toBe(200)
       expect(res.headers.get("content-type")).toBe(type)
-      expect(res.headers.get("cache-control")).toContain("immutable")
+      expect(res.headers.get("cache-control")).toContain("no-store")
       expect(res.headers.get("x-content-type-options")).toBe("nosniff")
       expect(Buffer.from(await res.arrayBuffer()).equals(buf)).toBe(true)
     }

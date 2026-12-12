@@ -1,7 +1,7 @@
 import type { Metadata } from "next"
 import { notFound } from "next/navigation"
 import { AtlasApp } from "@/components/atlas-app"
-import { adminConfigured, isAdmin } from "@/lib/auth"
+import { adminConfigured, guestConfigured, sessionRole } from "@/lib/auth"
 import { tripSummary } from "@/lib/card"
 import { getTripBySlug, listTrips } from "@/lib/trips-repo"
 
@@ -23,10 +23,11 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 export default async function TripPage({ params, searchParams }: Props) {
   const { slug } = await params
   const { city } = await searchParams
-  const admin = await isAdmin()
-  const trip = await getTripBySlug(slug, { includePrivate: admin })
+  const role = await sessionRole()
+  const access = { includePrivate: role === "admin", includeGuest: role === "guest" }
+  const trip = await getTripBySlug(slug, access)
   if (!trip) notFound()
-  const trips = await listTrips({ includePrivate: admin })
+  const trips = await listTrips(access)
   const cityId = city && trip.cities.some((c) => c.id === city) ? city : null
-  return <AtlasApp initialTrips={trips} isAdmin={admin} loginEnabled={adminConfigured()} initialTripId={trip.id} initialCityId={cityId} />
+  return <AtlasApp initialTrips={trips} isAdmin={access.includePrivate} isGuest={access.includeGuest} loginEnabled={adminConfigured()} guestLoginEnabled={guestConfigured()} initialTripId={trip.id} initialCityId={cityId} />
 }

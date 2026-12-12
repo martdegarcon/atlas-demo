@@ -67,12 +67,14 @@ export function CityForm({ city, lang, onSave, onDelete }: { city: City; lang: L
   )
 }
 
-export function VisibilityToggle({ value, lang, onChange }: { value: boolean; lang: Lang; onChange: (v: boolean) => void }) {
+type TripVisibility = "public" | "guest" | "private"
+
+export function VisibilityToggle({ value, lang, onChange }: { value: TripVisibility; lang: Lang; onChange: (v: TripVisibility) => void }) {
   return (
     <div>
       <span className="mb-1.5 block px-1 text-[10px] uppercase tracking-[0.2em] text-muted-foreground">{t(lang, "visibilityLabel")}</span>
-      <Segmented label={t(lang, "visibilityLabel")} value={value ? "public" : "private"} onChange={(v) => onChange(v === "public")}
-        options={[{ id: "public", label: t(lang, "visPublic") }, { id: "private", label: t(lang, "visPrivate") }]} />
+      <Segmented label={t(lang, "visibilityLabel")} value={value} onChange={onChange}
+        options={[{ id: "public", label: t(lang, "visPublic") }, { id: "guest", label: t(lang, "visGuest") }, { id: "private", label: t(lang, "visPrivate") }]} />
     </div>
   )
 }
@@ -82,7 +84,7 @@ export function TripForm({ trip, lang, onSave, onDelete }: { trip: Trip; lang: L
   const [year, setYear] = useState(String(trip.year))
   const [period, setPeriod] = useState(trip.period || "")
   const [country, setCountry] = useState(trip.country)
-  const [isPublic, setIsPublic] = useState(trip.isPublic)
+  const [visibility, setVisibility] = useState<TripVisibility>(trip.isPublic ? "public" : trip.isGuestVisible ? "guest" : "private")
   const [order, setOrder] = useState(trip.cities)
 
   const yearError = yearMessage(lang, checkYear(year))
@@ -101,7 +103,7 @@ export function TripForm({ trip, lang, onSave, onDelete }: { trip: Trip; lang: L
   return (
     <form className="flex flex-col gap-3" onSubmit={(e) => {
       e.preventDefault()
-      if (valid) onSave({ title: title.trim(), year: Number(year), period: period.trim(), country: country.trim(), isPublic, cities: order })
+      if (valid) onSave({ title: title.trim(), year: Number(year), period: period.trim(), country: country.trim(), isPublic: visibility === "public", isGuestVisible: visibility === "guest", cities: order })
     }}>
       <div className="grid grid-cols-[1fr_96px] items-start gap-2">
         <TextField label={t(lang, "titleLabel")} value={title} maxLength={LIMITS.title} onChange={(e) => setTitle(e.target.value)} error={titleError} messageHidden />
@@ -112,7 +114,7 @@ export function TripForm({ trip, lang, onSave, onDelete }: { trip: Trip; lang: L
         <TextField label={t(lang, "periodLabel")} value={period} maxLength={LIMITS.period} placeholder={t(lang, "periodPlaceholder")} onChange={(e) => setPeriod(e.target.value)} />
       )}
       <TextField label={t(lang, "countryLabel")} value={country} maxLength={LIMITS.country} onChange={(e) => setCountry(e.target.value)} error={countryError} />
-      <VisibilityToggle value={isPublic} lang={lang} onChange={setIsPublic} />
+      <VisibilityToggle value={visibility} lang={lang} onChange={setVisibility} />
 
       {order.length > 1 && (
         <div>
@@ -252,6 +254,7 @@ export function normalizeBackup(data: unknown): Trip[] | null {
       period: str(raw.period, LIMITS.period),
       ...(raw.kind === "country" ? { kind: "country" as const } : {}),
       isPublic: raw.isPublic !== false,
+      ...(raw.isPublic === false && raw.isGuestVisible === true ? { isGuestVisible: true } : {}),
       createdAt: typeof raw.createdAt === "string" && !Number.isNaN(Date.parse(raw.createdAt)) ? new Date(raw.createdAt).toISOString() : undefined,
       cities,
     })

@@ -1,14 +1,21 @@
 import { createHash, createHmac, timingSafeEqual } from "node:crypto"
 import { cookies } from "next/headers"
 
-// Один владелец, один пароль из переменной окружения ADMIN_PASSWORD.
+// Владелец и специальный гость входят с отдельными паролями.
 // После входа в браузере лежит подписанная httpOnly-кука на 30 дней:
 // подделать её без секрета нельзя, а из JS страницы она не читается.
 
 export const SESSION_COOKIE = "atlas_session"
 const SESSION_DAYS = 30
 
-function secret(): string | null {
+export type SessionRole = "admin" | "guest"
+
+function secret(role: SessionRole): string | null {
+  if (role === "guest") {
+    if (!guestConfigured()) return null
+    const key = secret("admin")
+    return key && createHmac("sha256", key).update("atlas-guest:" + process.env.GUEST_PASSWORD).digest("hex")
+  }
   if (process.env.SESSION_SECRET) return process.env.SESSION_SECRET
   // Секрет по умолчанию выводится из пароля: смена пароля = выход везде
   if (process.env.ADMIN_PASSWORD) return "atlas-session:" + sha256(process.env.ADMIN_PASSWORD)
@@ -22,24 +29,28 @@ export function adminConfigured() {
   return !!process.env.ADMIN_PASSWORD
 }
 
-export function checkPassword(input: string): boolean {
-  const real = process.env.ADMIN_PASSWORD
+export function guestConfigured() {
+  return adminConfigured() && !!process.env.GUEST_PASSWORD && process.env.GUEST_PASSWORD !== process.env.ADMIN_PASSWORD
+}
+
+export function checkPassword(input: string, role: SessionRole = "admin"): boolean {
+  const real = role === "guest" && guestConfigured() ? process.env.GUEST_PASSWORD : role === "admin" ? process.env.ADMIN_PASSWORD : undefined
   if (!real) return false
   // Сравниваем хеши одинаковой длины за постоянное время
   return timingSafeEqual(Buffer.from(sha256(input)), Buffer.from(sha256(real)))
 }
 
-export function createSessionToken(): { token: string; maxAge: number } {
-  const key = secret()
+export function createSessionToken(role: SessionRole = "admin"): { token: string; maxAge: number } {
+  const key = secret(role)
   if (!key) throw new Error("ADMIN_PASSWORD is not set")
   const maxAge = SESSION_DAYS * 24 * 60 * 60
-  const payload = b64url(JSON.stringify({ sub: "admin", exp: Math.floor(Date.now() / 1000) + maxAge }))
+  const payload = b64url(JSON.stringify({ sub: role, exp: Math.floor(Date.now() / 1000) + maxAge }))
   const sig = createHmac("sha256", key).update(payload).digest("base64url")
   return { token: `${payload}.${sig}`, maxAge }
 }
 
-export function verifySessionToken(token: string | undefined): boolean {
-  const key = secret()
+export function verifySessionToken(token: string | undefined, role: SessionRole = "admin"): boolean {
+  const key = secret(role)
   if (!token || !key) return false
   const [payload, sig] = token.split(".")
   if (!payload || !sig) return false
@@ -49,15 +60,25 @@ export function verifySessionToken(token: string | undefined): boolean {
   if (a.length !== b.length || !timingSafeEqual(a, b)) return false
   try {
     const data = JSON.parse(Buffer.from(payload, "base64url").toString())
-    return data.sub === "admin" && typeof data.exp === "number" && data.exp > Date.now() / 1000
+    return data.sub === role && typeof data.exp === "number" && data.exp > Date.now() / 1000
   } catch {
     return false
   }
 }
 
 export async function isAdmin(): Promise<boolean> {
-  const jar = await cookies()
-  return verifySessionToken(jar.get(SESSION_COOKIE)?.value)
+  return (await sessionRole()) === "admin"
+}
+
+export async function sessionRole(): Promise<SessionRole | null> {
+  const token = (await cookies()).get(SESSION_COOKIE)?.value
+  if (verifySessionToken(token)) return "admin"
+  return verifySessionToken(token, "guest") ? "guest" : null
+}
+
+export async function tripAccess() {
+  const role = await sessionRole()
+  return { includePrivate: role === "admin", includeGuest: role === "guest" }
 }
 
 // Для изменяющих запросов: кроме куки проверяем, что запрос пришёл с нашего

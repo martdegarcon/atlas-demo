@@ -1,4 +1,4 @@
-import { isAdmin, requireAdmin } from "@/lib/auth"
+import { tripAccess, requireAdmin } from "@/lib/auth"
 import { deleteTrip, getTripById, upsertTrip } from "@/lib/trips-repo"
 import { parseTrip } from "@/lib/validate"
 
@@ -6,7 +6,7 @@ export const dynamic = "force-dynamic"
 
 export async function GET(_req: Request, { params }: { params: Promise<{ id: string }> }) {
   const { id } = await params
-  const trip = await getTripById(id, { includePrivate: await isAdmin() })
+  const trip = await getTripById(id, await tripAccess())
   return trip ? Response.json({ trip }) : Response.json({ error: "not_found" }, { status: 404 })
 }
 

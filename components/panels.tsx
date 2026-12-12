@@ -241,6 +241,8 @@ export function MorePanel(p: {
   theme: "light" | "dark" | "system"
   isAdmin: boolean
   loginEnabled: boolean
+  guestLoginEnabled?: boolean
+  isGuest?: boolean
   onTheme: (t: "light" | "dark" | "system") => void
   onLang: (l: Lang) => void
   onLogin: () => void
@@ -298,9 +300,9 @@ export function MorePanel(p: {
           )}
 
           <div data-reveal className="glass-tile overflow-hidden rounded-[22px]">
-            {p.isAdmin ? (
+            {p.isAdmin || p.isGuest ? (
               <div className="flex items-center justify-between gap-3 p-4">
-                <span className="text-sm">{t(lang, "ownerSignedIn")}</span>
+                <span className="text-sm">{t(lang, p.isGuest ? "guestSignedIn" : "ownerSignedIn")}</span>
                 <button type="button" onClick={p.onLogout} className="focus-ring rounded-full px-3 py-1.5 text-xs text-muted-foreground hover:text-foreground">{t(lang, "logout")}</button>
               </div>
             ) : (
@@ -308,7 +310,7 @@ export function MorePanel(p: {
                 <p className="px-4 pt-4 text-sm text-muted-foreground">{t(lang, "ownerHint")}</p>
                 {p.loginEnabled && (
                   <button type="button" onClick={p.onLogin} className={row + " pb-4"}>
-                    <span className="text-base">{t(lang, "ownerLogin")}</span>
+                    <span className="text-base">{t(lang, p.guestLoginEnabled ? "loginTitle" : "ownerLogin")}</span>
                     <CaretRightIcon className="size-4 shrink-0 text-muted-foreground" />
                   </button>
                 )}

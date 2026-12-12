@@ -4,7 +4,7 @@ import { sortTrips, type City, type Entry, type Trip } from "./types"
 
 type TripRow = {
   id: string; slug: string; title: string; country: string; year: number; period: string
-  kind: string | null; is_public: boolean; created_at: Date | string; updated_at: Date | string
+  kind: string | null; is_public: boolean; is_guest_visible: boolean; created_at: Date | string; updated_at: Date | string
 }
 type CityRow = { id: string; trip_id: string; position: number; name: string; lat: number; lng: number; date: string; country: string | null; country_code: string | null }
 type EntryRow = { id: string; city_id: string; position: number; time: string | null; text: string | null; photo: string | null }
@@ -39,6 +39,7 @@ function assemble(trips: TripRow[], cities: CityRow[], entries: EntryRow[]): Tri
       period: t.period,
       ...(t.kind === "country" ? { kind: "country" as const } : {}),
       isPublic: !!t.is_public,
+      ...(t.is_guest_visible && !t.is_public ? { isGuestVisible: true } : {}),
       createdAt: iso(t.created_at),
       updatedAt: iso(t.updated_at),
       cities: citiesByTrip.get(t.id) || [],
@@ -62,20 +63,22 @@ async function load(q: Query, where: string, params: unknown[]): Promise<Trip[]>
   return assemble(trips, cities, entries)
 }
 
-export async function listTrips({ includePrivate }: { includePrivate: boolean }) {
+type TripAccess = { includePrivate: boolean; includeGuest?: boolean }
+
+export async function listTrips({ includePrivate, includeGuest = false }: TripAccess) {
   const db = await getDb()
-  return load(db.query, "(t.is_public OR $1)", [includePrivate])
+  return load(db.query, "(t.is_public OR $1 OR (t.is_guest_visible AND $2))", [includePrivate, includeGuest])
 }
 
-export async function getTripBySlug(slug: string, { includePrivate }: { includePrivate: boolean }) {
+export async function getTripBySlug(slug: string, { includePrivate, includeGuest = false }: TripAccess) {
   const db = await getDb()
-  const [trip] = await load(db.query, "t.slug = $1 AND (t.is_public OR $2)", [slug, includePrivate])
+  const [trip] = await load(db.query, "t.slug = $1 AND (t.is_public OR $2 OR (t.is_guest_visible AND $3))", [slug, includePrivate, includeGuest])
   return trip || null
 }
 
-export async function getTripById(id: string, { includePrivate }: { includePrivate: boolean }) {
+export async function getTripById(id: string, { includePrivate, includeGuest = false }: TripAccess) {
   const db = await getDb()
-  const [trip] = await load(db.query, "t.id = $1 AND (t.is_public OR $2)", [id, includePrivate])
+  const [trip] = await load(db.query, "t.id = $1 AND (t.is_public OR $2 OR (t.is_guest_visible AND $3))", [id, includePrivate, includeGuest])
   return trip || null
 }
 
@@ -95,11 +98,11 @@ export async function saveTrip(q: Query, trip: Trip): Promise<void> {
   const slug = existing ? existing.slug : await uniqueSlug(q, trip)
 
   await q(
-    `INSERT INTO trips (id, slug, title, country, year, period, kind, is_public, created_at, updated_at)
-     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, COALESCE($9::timestamptz, now()), now())
+    `INSERT INTO trips (id, slug, title, country, year, period, kind, is_public, is_guest_visible, created_at, updated_at)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, COALESCE($10::timestamptz, now()), now())
      ON CONFLICT (id) DO UPDATE SET title = EXCLUDED.title, country = EXCLUDED.country, year = EXCLUDED.year,
-       period = EXCLUDED.period, kind = EXCLUDED.kind, is_public = EXCLUDED.is_public, updated_at = now()`,
-    [trip.id, slug, trip.title, trip.country, trip.year, trip.period || "", trip.kind || null, trip.isPublic, trip.createdAt || null]
+       period = EXCLUDED.period, kind = EXCLUDED.kind, is_public = EXCLUDED.is_public, is_guest_visible = EXCLUDED.is_guest_visible, updated_at = now()`,
+    [trip.id, slug, trip.title, trip.country, trip.year, trip.period || "", trip.kind || null, trip.isPublic, !trip.isPublic && trip.isGuestVisible === true, trip.createdAt || null]
   )
   // Страна у точки, уже найденная раньше, не теряется, если поездку сохранили
   // из копии, где её ещё нет (например, со второго устройства)
@@ -181,9 +184,16 @@ export async function insertPhoto(id: string, mime: string, data: Uint8Array) {
   await db.query("INSERT INTO photos (id, mime, data) VALUES ($1, $2, $3)", [id, mime, data])
 }
 
-export async function getPhoto(id: string) {
+export async function getPhoto(id: string, access?: TripAccess) {
   const db = await getDb()
-  const [row] = await db.query<{ mime: string; data: Uint8Array }>("SELECT mime, data FROM photos WHERE id = $1", [id])
+  const [row] = access && !access.includePrivate
+    ? await db.query<{ mime: string; data: Uint8Array }>(
+        `SELECT p.mime, p.data FROM photos p WHERE p.id = $1 AND EXISTS (
+           SELECT 1 FROM entries e JOIN cities c ON c.id = e.city_id JOIN trips t ON t.id = c.trip_id
+           WHERE e.photo = '/api/photos/' || p.id AND (t.is_public OR (t.is_guest_visible AND $2))
+         )`, [id, access.includeGuest ?? false]
+      )
+    : await db.query<{ mime: string; data: Uint8Array }>("SELECT mime, data FROM photos WHERE id = $1", [id])
   return row || null
 }
 

@@ -32,6 +32,7 @@ CREATE TABLE IF NOT EXISTS cities (
   date text NOT NULL DEFAULT ''
 );
 CREATE INDEX IF NOT EXISTS cities_trip_idx ON cities(trip_id);
+ALTER TABLE trips ADD COLUMN IF NOT EXISTS is_guest_visible boolean NOT NULL DEFAULT false;
 ALTER TABLE cities ADD COLUMN IF NOT EXISTS country text;
 ALTER TABLE cities ADD COLUMN IF NOT EXISTS country_code text;
 CREATE TABLE IF NOT EXISTS entries (

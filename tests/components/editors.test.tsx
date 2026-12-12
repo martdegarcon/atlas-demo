@@ -123,10 +123,10 @@ describe("TripForm", () => {
   })
   it("переключатель видимости показывает текущее значение", async () => {
     const onChange = vi.fn()
-    render(<VisibilityToggle value={false} lang="en" onChange={onChange} />)
+    render(<VisibilityToggle value="private" lang="en" onChange={onChange} />)
     expect(screen.getByRole("button", { name: "Only me" }).className).toContain("glass-capsule")
     await userEvent.click(screen.getByRole("button", { name: "Everyone" }))
-    expect(onChange).toHaveBeenCalledWith(true)
+    expect(onChange).toHaveBeenCalledWith("public")
   })
 })
 

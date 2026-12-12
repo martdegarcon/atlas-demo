@@ -39,6 +39,7 @@ export const tripSchema = z.object({
   period: text(LIMITS.period).default(""),
   kind: z.literal("country").optional(),
   isPublic: z.boolean().default(true),
+  isGuestVisible: z.boolean().optional(),
   createdAt: z.string().datetime().optional(),
   cities: z.array(city).min(1).max(300),
 })

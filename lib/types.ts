@@ -35,6 +35,7 @@ export type Trip = {
   kind?: "country"
   // Видна ли поездка в публичной версии. Скрытые видит только владелец.
   isPublic: boolean
+  isGuestVisible?: boolean
   createdAt?: string
   updatedAt?: string
   cities: City[]
