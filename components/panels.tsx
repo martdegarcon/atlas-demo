@@ -3,12 +3,13 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react"
 import gsap from "gsap"
 import { citiesTag, countLabel, pluralWord, languages, t, type Lang } from "@/lib/i18n"
-import { countCountries, findCity, placeCount, type City, type Entry, type Trip } from "@/lib/types"
+import { countCountries, findCity, placeCount, type City, type DetailVisibility, type Entry, type Trip } from "@/lib/types"
+import { restrictVisibility, tripVisibility } from "@/lib/visibility"
 import { cn } from "./editors"
 import { Photo, usePostViewer, type ViewerItem } from "./photo"
 import { Segmented } from "./ui"
 import {
-  CaretLeftIcon, CaretRightIcon, DownloadIcon, LockIcon, MapPinIcon, PencilIcon, PlusIcon, ShareIcon, UploadIcon, XIcon,
+  CaretLeftIcon, CaretRightIcon, DownloadIcon, GuestsIcon, LockIcon, MapPinIcon, PencilIcon, PlusIcon, ShareIcon, UploadIcon, XIcon,
 } from "./icons"
 
 function useReveal(deps: unknown[], scrollTop = true) {
@@ -28,10 +29,12 @@ function useReveal(deps: unknown[], scrollTop = true) {
 const iconBtn = "focus-ring glass-tile grid size-11 shrink-0 place-items-center rounded-full active:scale-95"
 const eyebrowCls = "text-[10px] uppercase tracking-[0.2em] text-muted-foreground"
 
-function PrivateBadge({ lang }: { lang: Lang }) {
+function AccessBadge({ lang, visibility }: { lang: Lang; visibility?: DetailVisibility | null }) {
+  if (!visibility) return null
+  const Icon = visibility === "guest" ? GuestsIcon : LockIcon
   return (
     <span className="glass-tile inline-flex shrink-0 items-center gap-1 rounded-full px-2 py-0.5 text-[10px] uppercase tracking-[0.15em] text-muted-foreground">
-      <LockIcon size={10} />{t(lang, "privateBadge")}
+      <Icon size={12} />{t(lang, visibility === "guest" ? "guestBadge" : "privateBadge")}
     </span>
   )
 }
@@ -82,7 +85,7 @@ export function MapPanel(p: {
           <button type="button" onClick={p.onBack} aria-label={t(lang, "backAria")} className={iconBtn}><CaretLeftIcon className="size-5" /></button>
         )}
         <div className="min-w-0 flex-1">
-          {eyebrow && <div className={cn("flex items-center gap-2 truncate", eyebrowCls)}>{eyebrow}{trip && !trip.isPublic && !city && <PrivateBadge lang={lang} />}</div>}
+          {eyebrow && <div className={cn("flex items-center gap-2 truncate", eyebrowCls)}>{eyebrow}{trip && <AccessBadge lang={lang} visibility={restrictVisibility(tripVisibility(trip), city?.visibility)} />}</div>}
           {countryLevel ? (
             <div className="flex items-baseline justify-between gap-3">
               <h1 className="min-w-0 truncate text-3xl leading-tight font-light tracking-tight">{title}</h1>
@@ -111,19 +114,19 @@ export function MapPanel(p: {
           <PlaceCard city={city} next={trip.cities[index + 1]} lang={lang} canEdit={canEdit}
             onSelectCity={p.onSelectCity} onAddEntry={() => p.onAddEntry(city.id)} onEditEntry={(entryId) => p.onEditEntry(city.id, entryId)} />
         ) : trip ? (
-          <Timeline trip={trip} selectedCityId={selectedCityId} onSelectCity={p.onSelectCity} />
+          <Timeline trip={trip} lang={lang} selectedCityId={selectedCityId} onSelectCity={p.onSelectCity} />
         ) : activeCountry ? (
           <div className="flex flex-col gap-6">
             {countryTrips.map((tr) => (
               <section key={tr.id} data-reveal>
                 <button type="button" onClick={() => p.onSelectTrip(tr.id)} className="focus-ring mb-3 flex w-full items-center justify-between gap-3 px-2 text-left">
                   <span>
-                    <span className="flex items-center gap-2 text-lg leading-tight font-light">{tr.title} · {tr.year}{!tr.isPublic && <PrivateBadge lang={lang} />}</span>
+                    <span className="flex items-center gap-2 text-lg leading-tight font-light">{tr.title} · {tr.year}<AccessBadge lang={lang} visibility={tripVisibility(tr)} /></span>
                     <span className={cn("block", eyebrowCls)}>{tr.period}</span>
                   </span>
                   <CaretRightIcon className="size-4 shrink-0 text-muted-foreground" />
                 </button>
-                <Timeline trip={tr} selectedCityId={selectedCityId} onSelectCity={p.onSelectCity} />
+                <Timeline trip={tr} lang={lang} selectedCityId={selectedCityId} onSelectCity={p.onSelectCity} />
               </section>
             ))}
           </div>
@@ -174,7 +177,7 @@ export function TripsPanel({ trips, lang, onSelectTrip }: { trips: Trip[]; lang:
                   <div className="p-4">
                     <div className="flex items-center justify-between gap-3">
                       <div className="min-w-0">
-                        <div className="flex items-center gap-2 text-lg leading-tight font-light">{trip.title}{!trip.isPublic && <PrivateBadge lang={lang} />}</div>
+                        <div className="flex items-center gap-2 text-lg leading-tight font-light">{trip.title}<AccessBadge lang={lang} visibility={tripVisibility(trip)} /></div>
                         <div className="mt-0.5 text-sm text-muted-foreground">{[trip.period, trip.year].filter(Boolean).join(" · ")}</div>
                       </div>
                       <CaretRightIcon className="size-4 shrink-0 text-muted-foreground" />
@@ -215,6 +218,12 @@ export function NotesPanel({ trips, lang, onSelectCity }: { trips: Trip[]; lang:
                   <MapPinIcon size={12} className="shrink-0" />
                   <span className="truncate">{city.name} · {trip.title}{entry.time ? ` · ${entry.time}` : ""}</span>
                 </button>
+                {(entry.visibility || entry.photoVisibility) && (
+                  <div className="mb-2 flex flex-wrap gap-1">
+                    <AccessBadge lang={lang} visibility={entry.visibility} />
+                    {entry.photo && !entry.visibility && <AccessBadge lang={lang} visibility={entry.photoVisibility} />}
+                  </div>
+                )}
                 {entry.photo && <Photo src={entry.photo} className="mb-3" label={t(lang, "openPost")} onOpen={() => viewer.open(entry.id)} />}
                 {entry.text && (
                   <button type="button" onClick={() => viewer.open(entry.id)} className="focus-ring block w-full rounded-[12px] text-left">
@@ -355,15 +364,21 @@ function Stat({ value, label }: { value: number; label: string }) {
 function EntryCard({ entry, lang, onEdit, onOpen }: { entry: Entry; lang: Lang; onEdit?: () => void; onOpen: () => void }) {
   return (
     <article data-reveal className="glass-slab rounded-[28px] p-4">
-      {(entry.time || onEdit) && (
+      {(entry.time || onEdit || entry.visibility) && (
         <div className="flex items-center justify-between gap-3 pb-3">
           <p className={cn("min-w-0 truncate", eyebrowCls)}>{entry.time || ""}</p>
+          <AccessBadge lang={lang} visibility={entry.visibility} />
           {onEdit && (
             <button type="button" onClick={onEdit} aria-label={t(lang, "editEntry")} className="focus-ring glass-tile -my-1 grid size-8 shrink-0 place-items-center rounded-full active:scale-95"><PencilIcon size={14} /></button>
           )}
         </div>
       )}
-      {entry.photo && <Photo src={entry.photo} className="mb-3" label={t(lang, "openPhoto")} onOpen={onOpen} />}
+      {entry.photo && (
+        <div className="mb-3">
+          {entry.photoVisibility && <div className="mb-2"><AccessBadge lang={lang} visibility={entry.photoVisibility} /></div>}
+          <Photo src={entry.photo} label={t(lang, "openPhoto")} onOpen={onOpen} />
+        </div>
+      )}
       {entry.text && <p className="pb-1 text-base leading-relaxed whitespace-pre-line text-foreground/90">{entry.text}</p>}
     </article>
   )
@@ -408,7 +423,7 @@ function TripCard({ trip, lang, onSelect }: { trip: Trip; lang: Lang; onSelect: 
     <button type="button" onClick={onSelect} className="focus-ring glass-tile w-full rounded-[22px] p-4 text-left">
       <div className="flex items-center justify-between gap-3">
         <div className="min-w-0">
-          <div className="flex items-center gap-2 text-lg leading-tight font-light">{trip.title}{!trip.isPublic && <PrivateBadge lang={lang} />}</div>
+          <div className="flex items-center gap-2 text-lg leading-tight font-light">{trip.title}<AccessBadge lang={lang} visibility={tripVisibility(trip)} /></div>
           <div className="mt-0.5 text-sm text-muted-foreground">{[trip.period, trip.year].filter(Boolean).join(" · ")}</div>
         </div>
         <CaretRightIcon className="size-4 shrink-0 text-muted-foreground" />
@@ -424,7 +439,7 @@ function TripCard({ trip, lang, onSelect }: { trip: Trip; lang: Lang; onSelect: 
   )
 }
 
-function Timeline({ trip, selectedCityId, onSelectCity }: { trip: Trip; selectedCityId: string | null; onSelectCity: (id: string) => void }) {
+function Timeline({ trip, lang, selectedCityId, onSelectCity }: { trip: Trip; lang: Lang; selectedCityId: string | null; onSelectCity: (id: string) => void }) {
   const n = trip.cities.length
   return (
     <ol className="flex flex-col">
@@ -437,6 +452,7 @@ function Timeline({ trip, selectedCityId, onSelectCity }: { trip: Trip; selected
               <span className="flex items-center gap-3 py-1.5">
                 <span aria-hidden="true" className={cn("size-2.5 shrink-0 rounded-full bg-[var(--atlas-accent)]", on && "ring-4 ring-[rgb(var(--atlas-accent-rgb)/0.3)]")} />
                 <span className={cn("text-lg leading-tight font-light", on && "text-[var(--atlas-accent)]")}>{c.name}</span>
+                <AccessBadge lang={lang} visibility={c.visibility} />
               </span>
               <span className="flex gap-3">
                 <span className="flex w-2.5 shrink-0 flex-col items-center" aria-hidden="true">
@@ -477,6 +493,7 @@ export function PlacePanel({ trip, city, lang, canEdit, onClose, onSelectCity, o
         <div className="min-w-0 flex-1">
           <div className={cn("truncate", eyebrowCls)}>{trip.title} · {trip.year} · {String(index + 1).padStart(2, "0")} / {String(trip.cities.length).padStart(2, "0")}</div>
           <h2 className="truncate text-4xl leading-tight font-light tracking-tight">{city.name}</h2>
+          <AccessBadge lang={lang} visibility={restrictVisibility(tripVisibility(trip), city.visibility)} />
           {city.date && city.date !== "—" && <div className="text-sm text-muted-foreground">{city.date}</div>}
         </div>
         {canEdit && <button type="button" onClick={onEdit} aria-label={t(lang, "edit")} className={iconBtn}><PencilIcon className="size-4" /></button>}

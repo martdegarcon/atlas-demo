@@ -146,7 +146,7 @@ describe("владелец: правки уходят на сервер", () => 
   it("публикация скрытой поездки из окна «Поделиться»", async () => {
     const user = userEvent.setup()
     render(<AtlasApp initialTrips={trips()} isAdmin loginEnabled initialTripId="georgia" />)
-    expect(within(panel()).getByText("скрыта")).toBeInTheDocument()
+    expect(within(panel()).getByText("только владелец")).toBeInTheDocument()
     await user.click(screen.getByRole("button", { name: "Поделиться" }))
     await user.click(screen.getByRole("button", { name: "Открыть доступ всем" }))
     await waitFor(() => expect(api.saveTrip).toHaveBeenCalledWith(expect.objectContaining({ id: "georgia", isPublic: true })))

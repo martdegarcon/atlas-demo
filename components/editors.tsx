@@ -2,9 +2,9 @@
 
 import { useEffect, useRef, useState, type ReactNode } from "react"
 import { api, compressImage } from "@/lib/api-client"
-import { t, type Lang } from "@/lib/i18n"
+import { t, type DictKey, type Lang } from "@/lib/i18n"
 import { checkYear, cleanYearInput, clip, LIMITS, safeYear, yearMax, YEAR_MIN, type YearError } from "@/lib/limits"
-import { newId, type City, type Entry, type Trip } from "@/lib/types"
+import { newId, type City, type DetailVisibility, type Entry, type Trip } from "@/lib/types"
 import { CaretDownIcon, CaretUpIcon, ImageIcon, TrashIcon, XIcon } from "./icons"
 import { Photo } from "./photo"
 import { Button, cn, FieldError, Segmented, TextArea, TextField, useFitVisualViewport } from "./ui"
@@ -53,14 +53,16 @@ function DeleteButton({ children, onClick }: { children: ReactNode; onClick: () 
 export function CityForm({ city, lang, onSave, onDelete }: { city: City; lang: Lang; onSave: (patch: Partial<City>) => void; onDelete: () => void }) {
   const [name, setName] = useState(city.name)
   const [date, setDate] = useState(city.date === "—" ? "" : city.date || "")
+  const [visibility, setVisibility] = useState(city.visibility ?? null)
   const nameError = name.trim() ? null : t(lang, "nameRequired")
   return (
     <form className="flex flex-col gap-3" onSubmit={(e) => {
       e.preventDefault()
-      if (!nameError) onSave({ name: name.trim(), date: date.trim() || (city.date === "" ? "" : "—") })
+      if (!nameError) onSave({ name: name.trim(), date: date.trim() || (city.date === "" ? "" : "—"), visibility })
     }}>
       <TextField label={t(lang, "cityNameLabel")} value={name} maxLength={LIMITS.cityName} onChange={(e) => setName(e.target.value)} error={name ? null : nameError} />
       <TextField label={t(lang, "dateLabel")} value={date} maxLength={LIMITS.date} placeholder={t(lang, "datePlaceholder")} onChange={(e) => setDate(e.target.value)} />
+      <DetailVisibilityToggle value={visibility} onChange={setVisibility} lang={lang} label="cityVisibility" inherited="inheritTrip" />
       <Button type="submit" className="mt-1" disabled={!!nameError}>{t(lang, "save")}</Button>
       <DeleteButton onClick={onDelete}>{t(lang, "deleteCity")}</DeleteButton>
     </form>
@@ -69,14 +71,23 @@ export function CityForm({ city, lang, onSave, onDelete }: { city: City; lang: L
 
 type TripVisibility = "public" | "guest" | "private"
 
-export function VisibilityToggle({ value, lang, onChange }: { value: TripVisibility; lang: Lang; onChange: (v: TripVisibility) => void }) {
+export function VisibilityToggle({ value, lang, onChange, label = "visibilityLabel", publicLabel = "visPublic" }: {
+  value: TripVisibility; lang: Lang; onChange: (v: TripVisibility) => void; label?: DictKey; publicLabel?: DictKey
+}) {
   return (
     <div>
-      <span className="mb-1.5 block px-1 text-[10px] uppercase tracking-[0.2em] text-muted-foreground">{t(lang, "visibilityLabel")}</span>
-      <Segmented label={t(lang, "visibilityLabel")} value={value} onChange={onChange} size="sm"
-        options={[{ id: "public", label: t(lang, "visPublic") }, { id: "guest", label: t(lang, "visGuest") }, { id: "private", label: t(lang, "visPrivate") }]} />
+      <span className="mb-1.5 block px-1 text-[10px] uppercase tracking-[0.2em] text-muted-foreground">{t(lang, label)}</span>
+      <Segmented label={t(lang, label)} value={value} onChange={onChange} size="sm"
+        options={[{ id: "public", label: t(lang, publicLabel) }, { id: "guest", label: t(lang, "visGuest") }, { id: "private", label: t(lang, "visPrivate") }]} />
     </div>
   )
+}
+
+function DetailVisibilityToggle({ value, onChange, lang, label, inherited }: {
+  value: DetailVisibility | null; onChange: (value: DetailVisibility | null) => void; lang: Lang; label: DictKey; inherited: DictKey
+}) {
+  return <VisibilityToggle value={value ?? "public"} onChange={(v) => onChange(v === "public" ? null : v)}
+    lang={lang} label={label} publicLabel={inherited} />
 }
 
 export function TripForm({ trip, lang, onSave, onDelete }: { trip: Trip; lang: Lang; onSave: (patch: Partial<Trip>) => void; onDelete: () => void }) {
@@ -152,6 +163,8 @@ export function EntryForm({ entry, lang, onSave, onDelete }: { entry: Entry | nu
   const [text, setText] = useState(entry?.text || "")
   const [time, setTime] = useState(entry ? entry.time || "" : nowStamp(lang))
   const [photo, setPhoto] = useState(entry?.photo || "")
+  const [visibility, setVisibility] = useState(entry?.visibility ?? null)
+  const [photoVisibility, setPhotoVisibility] = useState(entry?.photoVisibility ?? null)
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState<string | null>(null)
   const fileRef = useRef<HTMLInputElement>(null)
@@ -179,14 +192,18 @@ export function EntryForm({ entry, lang, onSave, onDelete }: { entry: Entry | nu
   return (
     <form className="flex flex-col gap-3" onSubmit={(e) => {
       e.preventDefault()
-      if (canSave) onSave({ id: entry ? entry.id : newId(), time: time.trim() || undefined, text: text.trim() || undefined, photo: photo || undefined })
+      if (canSave) onSave({
+        id: entry ? entry.id : newId(), time: time.trim() || undefined, text: text.trim() || undefined,
+        photo: photo || undefined, visibility, ...(photo ? { photoVisibility } : {}),
+      })
     }}>
       {photo ? (
         <div className="flex flex-col gap-2">
           <Photo src={photo} />
+          <DetailVisibilityToggle value={photoVisibility} onChange={setPhotoVisibility} lang={lang} label="photoVisibility" inherited="inheritEntry" />
           <div className="flex gap-2">
             <Button variant="secondary" size="md" className="flex-1" onClick={pickPhoto} disabled={busy}>{busy ? t(lang, "photoLoading") : t(lang, "replacePhoto")}</Button>
-            <Button variant="secondary" size="md" className="w-auto px-5" onClick={() => setPhoto("")}>{t(lang, "removePhoto")}</Button>
+            <Button variant="secondary" size="md" className="w-auto px-5" onClick={() => { setPhoto(""); setPhotoVisibility(null) }}>{t(lang, "removePhoto")}</Button>
           </div>
         </div>
       ) : (
@@ -201,6 +218,7 @@ export function EntryForm({ entry, lang, onSave, onDelete }: { entry: Entry | nu
       <TextField label={t(lang, "timeLabel")} value={time} maxLength={LIMITS.time} placeholder={t(lang, "timePlaceholder")} onChange={(e) => setTime(e.target.value)} />
       <TextArea label={t(lang, "textLabel")} rows={4} value={text} maxLength={LIMITS.text} placeholder={t(lang, "entryTextPlaceholder")} onChange={(e) => setText(e.target.value)} />
 
+      <DetailVisibilityToggle value={visibility} onChange={setVisibility} lang={lang} label="entryVisibility" inherited="inheritCity" />
       <Button type="submit" className="mt-1" disabled={!canSave}>{t(lang, "save")}</Button>
       {!text.trim() && !photo && <p className="-mt-1 px-1 text-center text-[11px] text-muted-foreground">{t(lang, "entryNeedsContent")}</p>}
       {onDelete && <DeleteButton onClick={onDelete}>{t(lang, "deleteEntry")}</DeleteButton>}
@@ -215,6 +233,7 @@ export function normalizeBackup(data: unknown): Trip[] | null {
   if (!list) return null
   const okId = (v: unknown) => typeof v === "string" && /^[A-Za-z0-9_-]{1,64}$/.test(v)
   const str = (v: unknown, max: number) => (typeof v === "string" ? clip(v.trim(), max) : "")
+  const visibility = (v: unknown): DetailVisibility | undefined => v === "guest" || v === "private" ? v : undefined
   const out: Trip[] = []
   for (const raw of list as Record<string, unknown>[]) {
     if (!raw || typeof raw.title !== "string" || !Array.isArray(raw.cities)) return null
@@ -230,6 +249,8 @@ export function normalizeBackup(data: unknown): Trip[] | null {
               id: okId(e.id) ? (e.id as string) : newId(),
               time: str(e.time, LIMITS.time) || undefined,
               text: str(e.text, LIMITS.text) || undefined,
+              ...(visibility(e.visibility) ? { visibility: visibility(e.visibility) } : {}),
+              ...(visibility(e.photoVisibility) ? { photoVisibility: visibility(e.photoVisibility) } : {}),
               photo: typeof e.photo === "string" && !e.photo.startsWith("data:") ? e.photo : undefined,
             }))
             .filter((e) => e.text || e.photo)
@@ -238,6 +259,7 @@ export function normalizeBackup(data: unknown): Trip[] | null {
         id: okId(c.id) ? (c.id as string) : newId(),
         name: str(c.name, LIMITS.cityName), lat: c.lat, lng: c.lng,
         date: typeof c.date === "string" ? str(c.date, LIMITS.date) : "—",
+        ...(visibility(c.visibility) ? { visibility: visibility(c.visibility) } : {}),
         ...(str(c.country, LIMITS.country) ? { country: str(c.country, LIMITS.country) } : {}),
         ...(typeof c.countryCode === "string" && /^[a-z]{2}$/.test(c.countryCode) ? { countryCode: c.countryCode } : {}),
         ...(entries.length ? { entries } : {}),

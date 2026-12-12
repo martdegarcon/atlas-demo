@@ -35,6 +35,7 @@ CREATE INDEX IF NOT EXISTS cities_trip_idx ON cities(trip_id);
 ALTER TABLE trips ADD COLUMN IF NOT EXISTS is_guest_visible boolean NOT NULL DEFAULT false;
 ALTER TABLE cities ADD COLUMN IF NOT EXISTS country text;
 ALTER TABLE cities ADD COLUMN IF NOT EXISTS country_code text;
+ALTER TABLE cities ADD COLUMN IF NOT EXISTS visibility text;
 CREATE TABLE IF NOT EXISTS entries (
   id text PRIMARY KEY,
   city_id text NOT NULL REFERENCES cities(id) ON DELETE CASCADE,
@@ -44,6 +45,8 @@ CREATE TABLE IF NOT EXISTS entries (
   photo text
 );
 CREATE INDEX IF NOT EXISTS entries_city_idx ON entries(city_id);
+ALTER TABLE entries ADD COLUMN IF NOT EXISTS visibility text;
+ALTER TABLE entries ADD COLUMN IF NOT EXISTS photo_visibility text;
 CREATE TABLE IF NOT EXISTS photos (
   id text PRIMARY KEY,
   mime text NOT NULL,

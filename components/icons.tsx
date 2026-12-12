@@ -48,6 +48,7 @@ export const TrashIcon = (p: P) => <Icon {...p}><path d="M4 7h16" /><path d="M10
 export const ImageIcon = (p: P) => <Icon {...p}><rect x="3" y="5" width="18" height="14" rx="2" /><circle cx="8.5" cy="10" r="1.5" /><path d="M21 16l-5-5L5 19" /></Icon>
 export const DownloadIcon = (p: P) => <Icon {...p}><path d="M12 4v11" /><polyline points="7 10 12 15 17 10" /><path d="M5 20h14" /></Icon>
 export const UploadIcon = (p: P) => <Icon {...p}><path d="M12 16V5" /><polyline points="7 10 12 5 17 10" /><path d="M5 20h14" /></Icon>
+export const GuestsIcon = (p: P) => <Icon {...p}><circle cx="9" cy="8" r="3" /><path d="M3 19v-1a5 5 0 0 1 5-5h2a5 5 0 0 1 5 5v1M16 5a3 3 0 0 1 0 6m4 8v-1a5 5 0 0 0-3-4.6" /></Icon>
 export const LockIcon = (p: P) => <Icon {...p}><rect x="5" y="11" width="14" height="9" rx="2" /><path d="M8 11V8a4 4 0 0 1 8 0v3" /></Icon>
 export const FilmIcon = (p: P) => <Icon {...p}><rect x="3" y="5" width="18" height="14" rx="2" /><path d="M10 9.5v5l4-2.5z" /></Icon>
 export const CardIcon = (p: P) => <Icon {...p}><rect x="5" y="3" width="14" height="18" rx="2" /><path d="M8 15l3-4 2 2 3-4" /></Icon>

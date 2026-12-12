@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react"
 import { t, type Lang } from "@/lib/i18n"
 import type { Trip } from "@/lib/types"
+import { restrictVisibility, tripVisibility, visibleTripDetails } from "@/lib/visibility"
 import { Sheet } from "./editors"
 import { Button } from "./ui"
 import { CardIcon, CopyIcon, DownloadIcon, FilmIcon, LinkIcon, LockIcon, ShareIcon } from "./icons"
@@ -46,7 +47,9 @@ export function ShareSheet({ trip, cityId, lang, isAdmin, onClose, onToast, onMa
   onMakePublic: () => void
 }) {
   const city = cityId ? trip.cities.find((c) => c.id === cityId) : null
-  const guestLink = !trip.isPublic && !!trip.isGuestVisible && isAdmin
+  const linkVisibility = restrictVisibility(tripVisibility(trip), city?.visibility)
+  const guestLink = linkVisibility === "guest" && isAdmin
+  const exportTrip = trip.isPublic ? visibleTripDetails(trip, { includePrivate: false }) : trip
   const slug = trip.slug
   const url = slug && typeof window !== "undefined"
     ? `${window.location.origin}/t/${slug}${city ? `?city=${encodeURIComponent(city.id)}` : ""}`
@@ -76,7 +79,7 @@ export function ShareSheet({ trip, cityId, lang, isAdmin, onClose, onToast, onMa
       <div className="flex flex-col gap-3">
         <div className={sectionCls}>
           <div className={headCls}><LinkIcon size={18} />{t(lang, "shareLinkTitle")}</div>
-          {trip.isPublic || guestLink ? (
+          {!linkVisibility || guestLink ? (
             <>
               <p className={hintCls}>{t(lang, guestLink ? "guestLinkHint" : "shareLinkHint")}</p>
               <div className="mt-3 truncate rounded-[12px] bg-black/10 px-3 py-2 font-mono text-[11px] text-muted-foreground dark:bg-white/5">{url || "…"}</div>
@@ -88,13 +91,13 @@ export function ShareSheet({ trip, cityId, lang, isAdmin, onClose, onToast, onMa
           ) : (
             <>
               <p className={hintCls}><LockIcon size={12} className="mr-1 inline -translate-y-px" />{t(lang, "privateNote")}</p>
-              {isAdmin && <Button size="md" className="mt-3" onClick={onMakePublic}>{t(lang, "makePublic")}</Button>}
+              {isAdmin && !city?.visibility && <Button size="md" className="mt-3" onClick={onMakePublic}>{t(lang, "makePublic")}</Button>}
             </>
           )}
         </div>
 
-        {isAdmin && !city && <VideoSection trip={trip} lang={lang} fileBase={fileBase} onToast={onToast} />}
-        {(isAdmin || trip.isPublic) && !city && <CardSection trip={trip} lang={lang} fileBase={fileBase} onToast={onToast} />}
+        {isAdmin && !city && !!exportTrip.cities.length && <VideoSection trip={exportTrip} lang={lang} fileBase={fileBase} onToast={onToast} />}
+        {(isAdmin || trip.isPublic) && !city && <CardSection trip={exportTrip} lang={lang} fileBase={fileBase} onToast={onToast} />}
       </div>
     </Sheet>
   )

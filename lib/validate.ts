@@ -11,11 +11,15 @@ const photo = z
   .max(1000)
   .refine((v) => /^\/api\/photos\/[A-Za-z0-9-]+$/.test(v) || /^https:\/\/[^\s"'<>]+$/.test(v), "bad photo url")
 
+const detailVisibility = z.enum(["guest", "private"]).nullable().optional()
+
 const entry = z.object({
   id,
   time: text(LIMITS.time).optional(),
   text: text(LIMITS.text).optional(),
   photo: photo.optional(),
+  visibility: detailVisibility,
+  photoVisibility: detailVisibility,
 })
 
 const city = z.object({
@@ -24,6 +28,7 @@ const city = z.object({
   lat: z.number().min(-90).max(90),
   lng: z.number().min(-180).max(180),
   date: text(LIMITS.date).default(""),
+  visibility: detailVisibility,
   country: text(LIMITS.country).optional(),
   countryCode: z.string().regex(/^[a-z]{2}$/).optional(),
   entries: z.array(entry).max(200).optional(),

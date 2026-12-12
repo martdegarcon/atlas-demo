@@ -298,8 +298,9 @@ export function AtlasApp({ initialTrips, isAdmin, loginEnabled, isGuest = false,
   function saveCity(cityId: string, patch: Partial<City>) {
     const found = findCity(trips, cityId)
     if (!found) return
-    apply(updateCities((c) => (c.id === cityId ? { ...c, ...patch } : c), found.trip.id), [found.trip.id])
-    setEditor(null); showToast(tr("saved"))
+    const saved = apply(updateCities((c) => (c.id === cityId ? { ...c, ...patch } : c), found.trip.id), [found.trip.id])
+    setEditor(null)
+    void saved.then((ok) => { if (ok) showToast(tr("saved")) })
   }
 
   function deleteCity(cityId: string) {
@@ -335,12 +336,13 @@ export function AtlasApp({ initialTrips, isAdmin, loginEnabled, isGuest = false,
   function saveEntry(cityId: string, entry: Entry) {
     const found = findCity(trips, cityId)
     if (!found) return
-    apply(updateCities((c) => {
+    const saved = apply(updateCities((c) => {
       if (c.id !== cityId) return c
       const list = c.entries || []
       return { ...c, entries: list.some((e) => e.id === entry.id) ? list.map((e) => (e.id === entry.id ? entry : e)) : [...list, entry] }
     }, found.trip.id), [found.trip.id])
-    setEditor(null); showToast(tr("saved"))
+    setEditor(null)
+    void saved.then((ok) => { if (ok) showToast(tr("saved")) })
   }
 
   function deleteEntry(cityId: string, entryId: string) {

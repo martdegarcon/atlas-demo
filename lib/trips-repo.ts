@@ -1,13 +1,14 @@
 import { getDb, type Query } from "./db"
 import { slugify } from "./slug"
-import { sortTrips, type City, type Entry, type Trip } from "./types"
+import { visibleTripDetails, type TripAccess } from "./visibility"
+import { sortTrips, type City, type DetailVisibility, type Entry, type Trip } from "./types"
 
 type TripRow = {
   id: string; slug: string; title: string; country: string; year: number; period: string
   kind: string | null; is_public: boolean; is_guest_visible: boolean; created_at: Date | string; updated_at: Date | string
 }
-type CityRow = { id: string; trip_id: string; position: number; name: string; lat: number; lng: number; date: string; country: string | null; country_code: string | null }
-type EntryRow = { id: string; city_id: string; position: number; time: string | null; text: string | null; photo: string | null }
+type CityRow = { id: string; trip_id: string; position: number; name: string; lat: number; lng: number; date: string; country: string | null; country_code: string | null; visibility: DetailVisibility | null }
+type EntryRow = { id: string; city_id: string; position: number; time: string | null; text: string | null; photo: string | null; visibility: DetailVisibility | null; photo_visibility: DetailVisibility | null }
 
 const iso = (v: Date | string) => (v instanceof Date ? v.toISOString() : new Date(v).toISOString())
 
@@ -18,7 +19,11 @@ function assemble(trips: TripRow[], cities: CityRow[], entries: EntryRow[]): Tri
     const entry: Entry = { id: e.id }
     if (e.time) entry.time = e.time
     if (e.text) entry.text = e.text
-    if (e.photo) entry.photo = e.photo
+    if (e.visibility) entry.visibility = e.visibility
+    if (e.photo) {
+      entry.photo = e.photo
+      if (e.photo_visibility) entry.photoVisibility = e.photo_visibility
+    }
     list.push(entry)
     entriesByCity.set(e.city_id, list)
   }
@@ -26,7 +31,7 @@ function assemble(trips: TripRow[], cities: CityRow[], entries: EntryRow[]): Tri
   for (const c of cities) {
     const list = citiesByTrip.get(c.trip_id) || []
     const ents = entriesByCity.get(c.id)
-    list.push({ id: c.id, name: c.name, lat: Number(c.lat), lng: Number(c.lng), date: c.date, ...(c.country ? { country: c.country } : {}), ...(c.country_code ? { countryCode: c.country_code } : {}), ...(ents ? { entries: ents } : {}) })
+    list.push({ id: c.id, name: c.name, lat: Number(c.lat), lng: Number(c.lng), date: c.date, ...(c.visibility ? { visibility: c.visibility } : {}), ...(c.country ? { country: c.country } : {}), ...(c.country_code ? { countryCode: c.country_code } : {}), ...(ents ? { entries: ents } : {}) })
     citiesByTrip.set(c.trip_id, list)
   }
   return sortTrips(
@@ -48,7 +53,7 @@ function assemble(trips: TripRow[], cities: CityRow[], entries: EntryRow[]): Tri
 }
 
 // Поездки с городами и заметками. where — условие на таблицу trips (алиас t).
-async function load(q: Query, where: string, params: unknown[]): Promise<Trip[]> {
+async function load(q: Query, where: string, params: unknown[], access?: TripAccess): Promise<Trip[]> {
   const trips = await q<TripRow>(`SELECT t.* FROM trips t WHERE ${where}`, params)
   if (!trips.length) return []
   const cities = await q<CityRow>(
@@ -60,25 +65,24 @@ async function load(q: Query, where: string, params: unknown[]): Promise<Trip[]>
      WHERE ${where} ORDER BY e.city_id, e.position`,
     params
   )
-  return assemble(trips, cities, entries)
+  const assembled = assemble(trips, cities, entries)
+  return access ? assembled.map((trip) => visibleTripDetails(trip, access)) : assembled
 }
-
-type TripAccess = { includePrivate: boolean; includeGuest?: boolean }
 
 export async function listTrips({ includePrivate, includeGuest = false }: TripAccess) {
   const db = await getDb()
-  return load(db.query, "(t.is_public OR $1 OR (t.is_guest_visible AND $2))", [includePrivate, includeGuest])
+  return load(db.query, "(t.is_public OR $1 OR (t.is_guest_visible AND $2))", [includePrivate, includeGuest], { includePrivate, includeGuest })
 }
 
 export async function getTripBySlug(slug: string, { includePrivate, includeGuest = false }: TripAccess) {
   const db = await getDb()
-  const [trip] = await load(db.query, "t.slug = $1 AND (t.is_public OR $2 OR (t.is_guest_visible AND $3))", [slug, includePrivate, includeGuest])
+  const [trip] = await load(db.query, "t.slug = $1 AND (t.is_public OR $2 OR (t.is_guest_visible AND $3))", [slug, includePrivate, includeGuest], { includePrivate, includeGuest })
   return trip || null
 }
 
 export async function getTripById(id: string, { includePrivate, includeGuest = false }: TripAccess) {
   const db = await getDb()
-  const [trip] = await load(db.query, "t.id = $1 AND (t.is_public OR $2 OR (t.is_guest_visible AND $3))", [id, includePrivate, includeGuest])
+  const [trip] = await load(db.query, "t.id = $1 AND (t.is_public OR $2 OR (t.is_guest_visible AND $3))", [id, includePrivate, includeGuest], { includePrivate, includeGuest })
   return trip || null
 }
 
@@ -107,7 +111,7 @@ export async function saveTrip(q: Query, trip: Trip): Promise<void> {
   // Страна у точки, уже найденная раньше, не теряется, если поездку сохранили
   // из копии, где её ещё нет (например, со второго устройства)
   const known = new Map(
-    (await q<{ id: string; country: string | null; country_code: string | null }>("SELECT id, country, country_code FROM cities WHERE trip_id = $1", [trip.id]))
+    (await q<{ id: string; country: string | null; country_code: string | null; visibility: DetailVisibility | null }>("SELECT id, country, country_code, visibility FROM cities WHERE trip_id = $1", [trip.id]))
       .map((r) => [r.id, r])
   )
   trip = {
@@ -117,19 +121,25 @@ export async function saveTrip(q: Query, trip: Trip): Promise<void> {
       return !c.countryCode && k?.country_code ? { ...c, countryCode: k.country_code, country: c.country || k.country || undefined } : c
     }),
   }
+  const knownEntries = new Map(
+    (await q<{ id: string; visibility: DetailVisibility | null; photo_visibility: DetailVisibility | null }>(
+      "SELECT e.id, e.visibility, e.photo_visibility FROM entries e JOIN cities c ON c.id = e.city_id WHERE c.trip_id = $1",
+      [trip.id]
+    )).map((row) => [row.id, row])
+  )
   await q("DELETE FROM cities WHERE trip_id = $1", [trip.id])
 
   if (trip.cities.length) {
     const params: unknown[] = []
     const rows = trip.cities.map((c, i) => {
-      params.push(c.id, trip.id, i, c.name, c.lat, c.lng, c.date || "", c.country || null, c.countryCode || null)
-      const b = i * 9
-      return `(${Array.from({ length: 9 }, (_, k) => `$${b + k + 1}`).join(", ")})`
+      params.push(c.id, trip.id, i, c.name, c.lat, c.lng, c.date || "", c.country || null, c.countryCode || null, c.visibility === undefined ? known.get(c.id)?.visibility ?? null : c.visibility)
+      const b = i * 10
+      return `(${Array.from({ length: 10 }, (_, k) => `$${b + k + 1}`).join(", ")})`
     })
     await q(
-      `INSERT INTO cities (id, trip_id, position, name, lat, lng, date, country, country_code) VALUES ${rows.join(", ")}
+      `INSERT INTO cities (id, trip_id, position, name, lat, lng, date, country, country_code, visibility) VALUES ${rows.join(", ")}
        ON CONFLICT (id) DO UPDATE SET trip_id = EXCLUDED.trip_id, position = EXCLUDED.position, name = EXCLUDED.name,
-         lat = EXCLUDED.lat, lng = EXCLUDED.lng, date = EXCLUDED.date, country = EXCLUDED.country, country_code = EXCLUDED.country_code`,
+         lat = EXCLUDED.lat, lng = EXCLUDED.lng, date = EXCLUDED.date, country = EXCLUDED.country, country_code = EXCLUDED.country_code, visibility = EXCLUDED.visibility`,
       params
     )
   }
@@ -138,14 +148,18 @@ export async function saveTrip(q: Query, trip: Trip): Promise<void> {
   if (entries.length) {
     const params: unknown[] = []
     const rows = entries.map(({ e, cityId, i }, n) => {
-      params.push(e.id, cityId, i, e.time || null, e.text || null, e.photo || null)
-      const b = n * 6
-      return `($${b + 1}, $${b + 2}, $${b + 3}, $${b + 4}, $${b + 5}, $${b + 6})`
+      const knownEntry = knownEntries.get(e.id)
+      const visibility = e.visibility === undefined ? knownEntry?.visibility ?? null : e.visibility
+      const photoVisibility = e.photo ? (e.photoVisibility === undefined ? knownEntry?.photo_visibility ?? null : e.photoVisibility) : null
+      params.push(e.id, cityId, i, e.time || null, e.text || null, e.photo || null, visibility, photoVisibility)
+      const b = n * 8
+      return `(${Array.from({ length: 8 }, (_, k) => `$${b + k + 1}`).join(", ")})`
     })
     await q(
-      `INSERT INTO entries (id, city_id, position, time, text, photo) VALUES ${rows.join(", ")}
+      `INSERT INTO entries (id, city_id, position, time, text, photo, visibility, photo_visibility) VALUES ${rows.join(", ")}
        ON CONFLICT (id) DO UPDATE SET city_id = EXCLUDED.city_id, position = EXCLUDED.position, time = EXCLUDED.time,
-         text = EXCLUDED.text, photo = EXCLUDED.photo`,
+         text = EXCLUDED.text, photo = EXCLUDED.photo,
+         visibility = EXCLUDED.visibility, photo_visibility = EXCLUDED.photo_visibility`,
       params
     )
   }
@@ -191,6 +205,9 @@ export async function getPhoto(id: string, access?: TripAccess) {
         `SELECT p.mime, p.data FROM photos p WHERE p.id = $1 AND EXISTS (
            SELECT 1 FROM entries e JOIN cities c ON c.id = e.city_id JOIN trips t ON t.id = c.trip_id
            WHERE e.photo = '/api/photos/' || p.id AND (t.is_public OR (t.is_guest_visible AND $2))
+             AND (c.visibility IS NULL OR (c.visibility = 'guest' AND $2))
+             AND (e.visibility IS NULL OR (e.visibility = 'guest' AND $2))
+             AND (e.photo_visibility IS NULL OR (e.photo_visibility = 'guest' AND $2))
          )`, [id, access.includeGuest ?? false]
       )
     : await db.query<{ mime: string; data: Uint8Array }>("SELECT mime, data FROM photos WHERE id = $1", [id])

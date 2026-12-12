@@ -66,6 +66,7 @@ async function coverDataUrl(trip: Trip): Promise<string | null> {
 // Проекция точек маршрута в прямоугольник: равнопромежуточная с поправкой на
 // широту — для масштаба одной поездки этого более чем достаточно
 function projectRoute(trip: Trip, w: number, h: number, pad: number) {
+  if (!trip.cities.length) return []
   const pts = trip.cities.map((c) => ({ x: c.lng, y: c.lat }))
   const midLat = pts.reduce((s, p) => s + p.y, 0) / pts.length
   const k = Math.cos((midLat * Math.PI) / 180)

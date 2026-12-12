@@ -178,6 +178,71 @@ describe("поездки: права", () => {
     }
   })
 
+  it("город, заметка и фото наследуют ограничения и проверяются по прямым адресам", async () => {
+    vi.stubEnv("GUEST_PASSWORD", "guest-test-password")
+    try {
+      await signIn()
+      const ownerSession = jar.get("atlas_session")!
+      async function upload() {
+        const result = await photosRoute.POST(req("/api/photos", {
+          method: "POST", body: TINY_JPEG as BodyInit, headers: { "content-type": "image/jpeg" },
+        }))
+        expect(result.status).toBe(200)
+        return (await result.json()).url as string
+      }
+      const [guestPhoto, guestNotePhoto, privatePhoto, guestOnlyPhoto] = await Promise.all(
+        [upload(), upload(), upload(), upload()]
+      )
+      const trip = makeTrip()
+      trip.cities[0].entries = [
+        { id: "open-note", text: "Public text", photo: guestPhoto, photoVisibility: "guest" },
+        { id: "guest-note", text: "Guest text", photo: guestNotePhoto, visibility: "guest" },
+        { id: "guest-photo-only", photo: guestOnlyPhoto, photoVisibility: "guest", time: "12:00" },
+      ]
+      trip.cities[1].visibility = "guest"
+      trip.cities[1].entries = [{ id: "owner-note", text: "Owner text", photo: privatePhoto, visibility: "private" }]
+      trip.cities[2].visibility = "private"
+      const path = "/api/trips/" + trip.id
+      const save = (data: typeof trip) => tripRoute.PUT(req(path, { method: "PUT", json: data }), ctx({ id: trip.id }))
+      expect((await save(trip)).status).toBe(200)
+      const read = () => tripRoute.GET(req(path), ctx({ id: trip.id }))
+      const photo = (url: string) => photoRoute.GET(req(url), ctx({ id: url.split("/").pop()! }))
+
+      jar.clear()
+      const publicData = (await (await read()).json()).trip
+      expect(publicData.cities.map((city: { id: string }) => city.id)).toEqual([trip.cities[0].id])
+      expect(publicData.cities[0].entries).toEqual([{ id: "open-note", text: "Public text" }])
+      for (const url of [guestPhoto, guestNotePhoto, privatePhoto, guestOnlyPhoto]) expect((await photo(url)).status).toBe(404)
+
+      const loginResult = await login.POST(req("/api/auth/login", { method: "POST", json: { password: "guest-test-password", role: "guest" } }))
+      expect(loginResult.status).toBe(200)
+      const guestData = (await (await read()).json()).trip
+      expect(guestData.cities).toHaveLength(2)
+      expect(guestData.cities[0].entries).toHaveLength(3)
+      expect(guestData.cities[1].entries).toBeUndefined()
+      for (const url of [guestPhoto, guestNotePhoto, guestOnlyPhoto]) expect((await photo(url)).status).toBe(200)
+      expect((await photo(privatePhoto)).status).toBe(404)
+      expect((await save(trip)).status).toBe(401)
+
+      jar.set("atlas_session", ownerSession)
+      expect((await photo(privatePhoto)).status).toBe(200)
+      // An older client omits the new fields while editing the trip title.
+      delete trip.cities[0].entries[0].photoVisibility
+      delete trip.cities[1].visibility
+      expect((await save(trip)).status).toBe(200)
+      expect((await (await read()).json()).trip.cities[1].visibility).toBe("guest")
+      expect((await (await read()).json()).trip.cities[0].entries[0].photoVisibility).toBe("guest")
+      // The new UI explicitly clears the restriction when choosing to inherit.
+      trip.cities[0].entries[0].photoVisibility = null
+      expect((await save(trip)).status).toBe(200)
+      jar.clear()
+      expect((await photo(guestPhoto)).status).toBe(200)
+      expect((await photo(guestOnlyPhoto)).status).toBe(404)
+    } finally {
+      vi.unstubAllEnvs()
+    }
+  })
+
   it.each([
     ["PUT поездки", () => tripRoute.PUT(req("/api/trips/georgia", { method: "PUT", json: makeTrip() }), ctx({ id: "georgia" }))],
     ["DELETE поездки", () => tripRoute.DELETE(req("/api/trips/japan-2025", { method: "DELETE" }), ctx({ id: "japan-2025" }))],

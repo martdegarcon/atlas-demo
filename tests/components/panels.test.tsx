@@ -24,7 +24,7 @@ describe("MapPanel — уровни фокуса", () => {
     expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Атлас(4)")
     expect(screen.getByText("страны")).toBeInTheDocument()
     expect(screen.getByText("мест")).toBeInTheDocument()
-    expect(screen.getAllByText("скрыта")).toHaveLength(1)
+    expect(screen.getAllByText("только владелец")).toHaveLength(1)
   })
   it("страна: поездки страны с таймлайном", async () => {
     const p = mapPanel({ activeCountry: "Япония" })
@@ -89,7 +89,7 @@ describe("MapPanel — права", () => {
   it("английский интерфейс", () => {
     mapPanel({ lang: "en" })
     expect(screen.getByText("countries")).toBeInTheDocument()
-    expect(screen.getByText("hidden")).toBeInTheDocument()
+    expect(screen.getByText("owner only")).toBeInTheDocument()
   })
 })
 

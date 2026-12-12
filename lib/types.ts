@@ -1,8 +1,12 @@
 // Общая модель данных — одна и та же на сервере (БД, API) и в браузере.
+export type DetailVisibility = "guest" | "private"
+
 export type Entry = {
   id: string
   time?: string
   text?: string
+  visibility?: DetailVisibility | null
+  photoVisibility?: DetailVisibility | null
   // URL фото: свои загрузки — /api/photos/<id>, демо — внешние https-ссылки
   photo?: string
 }
@@ -13,6 +17,7 @@ export type City = {
   lat: number
   lng: number
   date: string
+  visibility?: DetailVisibility | null
   // Страна точки — из геокодера при добавлении (у старых точек досчитывается
   // в фоне). Тур может идти через несколько стран, поэтому страна — у точки.
   country?: string

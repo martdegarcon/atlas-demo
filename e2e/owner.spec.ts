@@ -51,7 +51,7 @@ test("владелец добавляет город в новую скрыту�
   await page.getByRole("button", { name: "Редактировать" }).click()
   await page.getByRole("button", { name: "Только владелец" }).click()
   await page.getByRole("button", { name: "Сохранить" }).click()
-  await expect(panel(page).getByText("скрыта")).toBeVisible()
+  await expect(panel(page).getByText("только владелец")).toBeVisible()
 
   // после перезагрузки всё на месте — данные на сервере
   await page.reload()

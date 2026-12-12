@@ -40,7 +40,7 @@ describe("CityForm", () => {
     await user.type(name, "  Тифлис ")
     await user.clear(date)
     await user.click(screen.getByRole("button", { name: "Сохранить" }))
-    expect(onSave).toHaveBeenCalledWith({ name: "Тифлис", date: "—" })
+    expect(onSave).toHaveBeenCalledWith({ name: "Тифлис", date: "—", visibility: null })
   })
   it("не даёт сохранить без названия, умеет удалять", async () => {
     const onDelete = vi.fn()
@@ -55,7 +55,7 @@ describe("CityForm", () => {
     const onSave = vi.fn()
     render(<CityForm city={{ id: "fr", name: "Франция", lat: 46, lng: 2, date: "" }} lang="ru" onSave={onSave} onDelete={vi.fn()} />)
     await userEvent.click(screen.getByRole("button", { name: "Сохранить" }))
-    expect(onSave).toHaveBeenCalledWith({ name: "Франция", date: "" })
+    expect(onSave).toHaveBeenCalledWith({ name: "Франция", date: "", visibility: null })
   })
 })
 
@@ -133,7 +133,7 @@ describe("TripForm", () => {
     const user = userEvent.setup()
     render(<TripForm trip={makeTrip()} lang="ru" onSave={onSave} onDelete={vi.fn()} />)
     for (const [name, isPublic, isGuestVisible] of [
-      ["Спецгости", false, true],
+      ["Для гостей", false, true],
       ["Только владелец", false, false],
       ["Все", true, false],
     ] as const) {
@@ -189,7 +189,16 @@ describe("EntryForm", () => {
     await user.click(screen.getByRole("button", { name: "Убрать" }))
     expect(container.querySelector("img")).toBeNull()
     await user.click(screen.getByRole("button", { name: "Сохранить" }))
-    expect(onSave).toHaveBeenCalledWith({ id: "e1", text: "t", time: undefined, photo: undefined })
+    expect(onSave).toHaveBeenCalledWith({ id: "e1", text: "t", time: undefined, photo: undefined, visibility: null })
+  })
+
+  it("сохраняет гостевое фото отдельно от видимости заметки", async () => {
+    const onSave = vi.fn()
+    render(<EntryForm entry={{ id: "e1", text: "Общий текст", photo: "/api/photos/p" }}
+      lang="ru" onSave={onSave} onDelete={null} />)
+    await userEvent.click(within(screen.getByRole("group", { name: "Кто видит фото" })).getByRole("button", { name: "Для гостей" }))
+    await userEvent.click(screen.getByRole("button", { name: "Сохранить" }))
+    expect(onSave).toHaveBeenCalledWith(expect.objectContaining({ visibility: null, photoVisibility: "guest" }))
   })
 
   it("существующую заметку можно удалить", async () => {
