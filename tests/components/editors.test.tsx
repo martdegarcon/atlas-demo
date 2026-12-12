@@ -70,7 +70,7 @@ describe("TripForm", () => {
     expect(within(list).getAllByRole("button", { name: "Ниже" })[2]).toBeDisabled()
     await user.click(within(list).getAllByRole("button", { name: "Ниже" })[0])
     await user.click(within(list).getAllByRole("button", { name: "Выше" })[2])
-    await user.click(screen.getByRole("button", { name: "Только я" }))
+    await user.click(screen.getByRole("button", { name: "Только владелец" }))
     const year = screen.getByDisplayValue("2026")
     await user.clear(year)
     await user.type(year, "abc") // буквы в поле года не попадают
@@ -124,9 +124,23 @@ describe("TripForm", () => {
   it("переключатель видимости показывает текущее значение", async () => {
     const onChange = vi.fn()
     render(<VisibilityToggle value="private" lang="en" onChange={onChange} />)
-    expect(screen.getByRole("button", { name: "Only me" }).className).toContain("glass-capsule")
+    expect(screen.getByRole("button", { name: "Owner only" }).className).toContain("glass-capsule")
     await userEvent.click(screen.getByRole("button", { name: "Everyone" }))
     expect(onChange).toHaveBeenCalledWith("public")
+  })
+  it("сохраняет каждый из трёх уровней доступа", async () => {
+    const onSave = vi.fn()
+    const user = userEvent.setup()
+    render(<TripForm trip={makeTrip()} lang="ru" onSave={onSave} onDelete={vi.fn()} />)
+    for (const [name, isPublic, isGuestVisible] of [
+      ["Спецгости", false, true],
+      ["Только владелец", false, false],
+      ["Все", true, false],
+    ] as const) {
+      await user.click(screen.getByRole("button", { name }))
+      await user.click(screen.getByRole("button", { name: "Сохранить" }))
+      expect(onSave).toHaveBeenLastCalledWith(expect.objectContaining({ isPublic, isGuestVisible }))
+    }
   })
 })
 

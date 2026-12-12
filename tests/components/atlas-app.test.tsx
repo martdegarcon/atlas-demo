@@ -409,17 +409,29 @@ describe("добавление мест владельцем", () => {
 
 describe("вход по адресу /admin", () => {
   it("сразу открывает окно пароля", () => {
-    render(<AtlasApp initialTrips={demoTrips} isAdmin={false} loginEnabled startWithLogin />)
+    render(<AtlasApp initialTrips={demoTrips} isAdmin={false} loginEnabled guestLoginEnabled initialLoginRole="admin" />)
     expect(screen.getByRole("dialog", { name: "Вход" })).toBeInTheDocument()
     expect(screen.getByLabelText("Пароль")).toHaveFocus()
+    expect(screen.queryByRole("group", { name: "Войти как" })).not.toBeInTheDocument()
   })
   it("без пароля на сервере объясняет, как включить вход", () => {
-    render(<AtlasApp initialTrips={demoTrips} isAdmin={false} loginEnabled={false} startWithLogin />)
+    render(<AtlasApp initialTrips={demoTrips} isAdmin={false} loginEnabled={false} initialLoginRole="admin" />)
     expect(screen.getByText(/задайте на сервере переменную ADMIN_PASSWORD/)).toBeInTheDocument()
     expect(screen.queryByLabelText("Пароль")).not.toBeInTheDocument()
   })
   it("владельцу окно входа не показывается", () => {
-    render(<AtlasApp initialTrips={demoTrips} isAdmin loginEnabled startWithLogin />)
+    render(<AtlasApp initialTrips={demoTrips} isAdmin loginEnabled initialLoginRole="admin" />)
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument()
   })
+})
+
+
+it("отдельный гостевой вход сразу отправляет пароль для роли гостя", async () => {
+  const user = userEvent.setup()
+  render(<AtlasApp initialTrips={demoTrips} isAdmin={false} loginEnabled guestLoginEnabled initialLoginRole="guest" />)
+  const dialog = screen.getByRole("dialog", { name: "Вход для спецгостя" })
+  expect(within(dialog).queryByRole("group")).not.toBeInTheDocument()
+  await user.type(within(dialog).getByLabelText("Пароль"), "guest-test-password")
+  await user.click(within(dialog).getByRole("button", { name: "Войти" }))
+  expect(api.login).toHaveBeenCalledWith("guest-test-password", "guest")
 })

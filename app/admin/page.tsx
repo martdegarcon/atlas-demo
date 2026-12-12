@@ -1,6 +1,6 @@
 import { redirect } from "next/navigation"
 import { AtlasApp } from "@/components/atlas-app"
-import { adminConfigured, guestConfigured, sessionRole } from "@/lib/auth"
+import { adminConfigured, guestConfigured, isAdmin } from "@/lib/auth"
 import { listTrips } from "@/lib/trips-repo"
 
 export const dynamic = "force-dynamic"
@@ -8,7 +8,7 @@ export const dynamic = "force-dynamic"
 // Вход в админку по прямому адресу: /admin сразу открывает окно пароля.
 // Уже вошли — отправляем на главную.
 export default async function AdminPage() {
-  if (await sessionRole()) redirect("/")
+  if (await isAdmin()) redirect("/")
   const trips = await listTrips({ includePrivate: false })
-  return <AtlasApp initialTrips={trips} isAdmin={false} loginEnabled={adminConfigured()} guestLoginEnabled={guestConfigured()} startWithLogin />
+  return <AtlasApp initialTrips={trips} isAdmin={false} loginEnabled={adminConfigured()} guestLoginEnabled={guestConfigured()} initialLoginRole="admin" />
 }

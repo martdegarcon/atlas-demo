@@ -309,12 +309,18 @@ export function MorePanel(p: {
               <>
                 <p className="px-4 pt-4 text-sm text-muted-foreground">{t(lang, "ownerHint")}</p>
                 {p.loginEnabled && (
-                  <button type="button" onClick={p.onLogin} className={row + " pb-4"}>
-                    <span className="text-base">{t(lang, p.guestLoginEnabled ? "loginTitle" : "ownerLogin")}</span>
+                  <button type="button" onClick={p.onLogin} className={cn(row, !p.guestLoginEnabled && "pb-4")}>
+                    <span className="text-base">{t(lang, "ownerLogin")}</span>
                     <CaretRightIcon className="size-4 shrink-0 text-muted-foreground" />
                   </button>
                 )}
-                {!p.loginEnabled && <div className="pb-4" />}
+                {p.guestLoginEnabled && (
+                  <a href="/guest" className={row + " pb-4"}>
+                    <span className="text-base">{t(lang, "guestLogin")}</span>
+                    <CaretRightIcon className="size-4 shrink-0 text-muted-foreground" />
+                  </a>
+                )}
+                {!p.loginEnabled && !p.guestLoginEnabled && <div className="pb-4" />}
               </>
             )}
           </div>

@@ -10,7 +10,7 @@ import { citiesWithoutCountry, reverseCountry, withCountries } from "@/lib/geo"
 import { findCity, sortTrips, type City, type Entry, type Trip } from "@/lib/types"
 import { AddPlace } from "./add-place"
 import { cn, CityForm, EntryForm, normalizeBackup, Sheet, TripForm } from "./editors"
-import { Button, Segmented, TextField, useFitVisualViewport } from "./ui"
+import { Button, TextField, useFitVisualViewport } from "./ui"
 import { LIMITS } from "@/lib/limits"
 import { CaretLeftIcon, CaretRightIcon, DotsIcon, GlobeIcon, MagnifyingGlassIcon, MapPinIcon, NoteIcon, PathIcon, PlusIcon, XIcon } from "./icons"
 import { MapPanel, MorePanel, NotesPanel, PlacePanel, TripsPanel } from "./panels"
@@ -84,7 +84,7 @@ function useTheme() {
   return [theme, setTheme, resolved] as const
 }
 
-export function AtlasApp({ initialTrips, isAdmin, loginEnabled, isGuest = false, guestLoginEnabled = false, initialTripId = null, initialCityId = null, startWithLogin = false }: {
+export function AtlasApp({ initialTrips, isAdmin, loginEnabled, isGuest = false, guestLoginEnabled = false, initialTripId = null, initialCityId = null, initialLoginRole }: {
   initialTrips: Trip[]
   isAdmin: boolean
   loginEnabled: boolean
@@ -92,8 +92,7 @@ export function AtlasApp({ initialTrips, isAdmin, loginEnabled, isGuest = false,
   guestLoginEnabled?: boolean
   initialTripId?: string | null
   initialCityId?: string | null
-  // адрес /admin: сразу окно входа
-  startWithLogin?: boolean
+  initialLoginRole?: "admin" | "guest"
 }) {
   const initialTrip = initialTripId ? initialTrips.find((x) => x.id === initialTripId) : null
   const [trips, setTrips] = useState<Trip[]>(initialTrips)
@@ -105,7 +104,7 @@ export function AtlasApp({ initialTrips, isAdmin, loginEnabled, isGuest = false,
   const [hidden, setHidden] = useState(false)
   const [addOpen, setAddOpen] = useState(false)
   const [searchOpen, setSearchOpen] = useState(false)
-  const [editor, setEditor] = useState<Editor>(startWithLogin && !isAdmin ? { type: "login" } : null)
+  const [editor, setEditor] = useState<Editor>(initialLoginRole && !isAdmin ? { type: "login" } : null)
   const [activeTripId, setActiveTripId] = useState<string | null>(initialTrip ? initialTrip.id : null)
   const [activeCountry, setActiveCountry] = useState<string | null>(initialTrip ? initialTrip.country : null)
   const [selectedCityId, setSelectedCityId] = useState<string | null>(initialCityId)
@@ -468,7 +467,18 @@ export function AtlasApp({ initialTrips, isAdmin, loginEnabled, isGuest = false,
         onMakePublic={() => apply(trips.map((x) => (x.id === trip.id ? { ...x, isPublic: true, isGuestVisible: false } : x)), [trip.id])} />
     )
   } else if (editor?.type === "login") {
-    editorNode = <Sheet title={tr("loginTitle")} lang={lang} onClose={close}>{loginEnabled ? <LoginForm lang={lang} guestLoginEnabled={guestLoginEnabled} /> : <p className="px-1 pb-2 text-sm leading-relaxed text-muted-foreground">{tr("loginSetupHint")}</p>}</Sheet>
+    const role = initialLoginRole ?? "admin"
+    const enabled = role === "guest" ? guestLoginEnabled : loginEnabled
+    editorNode = (
+      <Sheet title={tr(role === "guest" ? "guestLogin" : "loginTitle")} lang={lang}
+        onClose={initialLoginRole ? () => window.location.assign("/") : close}>
+        {enabled ? <LoginForm lang={lang} role={role} /> : (
+          <p className="px-1 pb-2 text-sm leading-relaxed text-muted-foreground">
+            {tr(role === "guest" ? "loginNotConfigured" : "loginSetupHint")}
+          </p>
+        )}
+      </Sheet>
+    )
   }
 
   // Город в правой колонке (большой экран)
@@ -599,8 +609,7 @@ export function AtlasApp({ initialTrips, isAdmin, loginEnabled, isGuest = false,
   )
 }
 
-function LoginForm({ lang, guestLoginEnabled }: { lang: Lang; guestLoginEnabled: boolean }) {
-  const [role, setRole] = useState<"admin" | "guest">("admin")
+function LoginForm({ lang, role }: { lang: Lang; role: "admin" | "guest" }) {
   const [password, setPassword] = useState("")
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -622,9 +631,6 @@ function LoginForm({ lang, guestLoginEnabled }: { lang: Lang; guestLoginEnabled:
 
   return (
     <form onSubmit={submit} className="flex flex-col gap-3">
-      {guestLoginEnabled && <Segmented label={t(lang, "loginAs")} value={role}
-        options={[{ id: "guest", label: t(lang, "specialGuest") }, { id: "admin", label: t(lang, "ownerRole") }]}
-        onChange={(nextRole) => { setRole(nextRole); setPassword(""); setError(null) }} />}
       <TextField label={t(lang, "passwordLabel")} type="password" autoFocus autoComplete="current-password" maxLength={LIMITS.password}
         value={password} onChange={(e) => { setPassword(e.target.value); setError(null) }} error={error} />
       <Button type="submit" className="mt-1" disabled={!password || busy}>{t(lang, "loginAction")}</Button>

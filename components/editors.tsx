@@ -73,7 +73,7 @@ export function VisibilityToggle({ value, lang, onChange }: { value: TripVisibil
   return (
     <div>
       <span className="mb-1.5 block px-1 text-[10px] uppercase tracking-[0.2em] text-muted-foreground">{t(lang, "visibilityLabel")}</span>
-      <Segmented label={t(lang, "visibilityLabel")} value={value} onChange={onChange}
+      <Segmented label={t(lang, "visibilityLabel")} value={value} onChange={onChange} size="sm"
         options={[{ id: "public", label: t(lang, "visPublic") }, { id: "guest", label: t(lang, "visGuest") }, { id: "private", label: t(lang, "visPrivate") }]} />
     </div>
   )

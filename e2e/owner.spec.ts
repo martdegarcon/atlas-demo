@@ -49,7 +49,7 @@ test("владелец добавляет город в новую скрыту�
   // делаем поездку скрытой
   await panel(page).getByRole("button", { name: "Назад" }).click()
   await page.getByRole("button", { name: "Редактировать" }).click()
-  await page.getByRole("button", { name: "Только я" }).click()
+  await page.getByRole("button", { name: "Только владелец" }).click()
   await page.getByRole("button", { name: "Сохранить" }).click()
   await expect(panel(page).getByText("скрыта")).toBeVisible()
 
