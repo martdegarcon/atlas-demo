@@ -60,6 +60,14 @@ describe("ссылка", () => {
     sheet({ trip: makeTrip() })
     expect(screen.getByRole("button", { name: "Скопировать" })).toBeDisabled()
   })
+  it("владелец копирует ссылку для спецгостей без публикации поездки", async () => {
+    const p = sheet({ trip: makeTrip({ slug: "g", isPublic: false, isGuestVisible: true }) })
+    expect(screen.getByText(/вошёл как спецгость/)).toBeInTheDocument()
+    expect(screen.queryByRole("button", { name: "Открыть доступ всем" })).not.toBeInTheDocument()
+    await userEvent.click(screen.getByRole("button", { name: "Скопировать" }))
+    expect(writeText).toHaveBeenCalledWith("http://localhost:3000/t/g")
+    expect(p.onMakePublic).not.toHaveBeenCalled()
+  })
   it("скрытая поездка: владельцу предлагают открыть доступ, ссылки нет", async () => {
     const p = sheet({ trip: makeTrip({ slug: "g", isPublic: false }) })
     expect(screen.getByText(/видите только вы/)).toBeInTheDocument()

@@ -1,6 +1,8 @@
 import { renderCard } from "@/lib/card"
 import { getTripBySlug } from "@/lib/trips-repo"
 
+export const dynamic = "force-dynamic"
+
 export const alt = "Поездка в Атласе"
 export const size = { width: 1200, height: 630 }
 export const contentType = "image/png"

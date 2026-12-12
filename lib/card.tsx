@@ -145,7 +145,7 @@ export async function renderCard(trip: Trip, format: "story" | "og"): Promise<Im
           </div>
         </div>
       ),
-      { width: W, height: H, fonts }
+      { width: W, height: H, fonts, headers: { "cache-control": "private, no-store" } }
     )
   }
 

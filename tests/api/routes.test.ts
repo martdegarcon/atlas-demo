@@ -133,6 +133,51 @@ describe("поездки: права", () => {
     }
   })
 
+  it("видимость опубликованной поездки меняется с сохранением ссылки и фото", async () => {
+    vi.stubEnv("GUEST_PASSWORD", "guest-test-password")
+    try {
+      await signIn()
+      const ownerSession = jar.get("atlas_session")!
+      const { url } = await (await photosRoute.POST(req("/api/photos", {
+        method: "POST", body: TINY_JPEG as BodyInit, headers: { "content-type": "image/jpeg" },
+      }))).json()
+      const id = "georgia"
+      const path = "/api/trips/" + id
+      const photoId = url.split("/").pop()
+      const trip = makeTrip()
+      trip.cities[0].entries = [{ id: "visibility-photo", photo: url }]
+      const saved = await (await tripsRoute.POST(req("/api/trips", { method: "POST", json: trip }))).json()
+      await login.POST(req("/api/auth/login", { method: "POST", json: { role: "guest", password: "guest-test-password" } }))
+      const guestSession = jar.get("atlas_session")!
+      expect(guestSession).not.toBe(ownerSession)
+
+      for (const [isPublic, isGuestVisible] of [[true,false], [false,true], [false,false], [true,false]]) {
+        jar.set("atlas_session", ownerSession)
+        const update = await tripRoute.PUT(req(path, {
+          method: "PUT", json: { ...saved.trip, title: "Обновлённая поездка", isPublic, isGuestVisible },
+        }), ctx({ id }))
+        expect(update.status).toBe(200)
+        expect((await update.json()).trip.slug).toBe(saved.trip.slug)
+
+        for (const [token, canRead] of [[null,isPublic], [guestSession,isPublic || isGuestVisible], [ownerSession,true]] as const) {
+          if (token) jar.set("atlas_session", token)
+          else jar.clear()
+          const list = await (await tripsRoute.GET()).json()
+          expect(list.trips.some((item: { id: string }) => item.id === id)).toBe(canRead)
+          const detail = await tripRoute.GET(req(path), ctx({ id }))
+          const photo = await photoRoute.GET(req(url), ctx({ id: photoId }))
+          expect(detail.status).toBe(canRead ? 200 : 404)
+          expect(photo.status).toBe(canRead ? 200 : 404)
+          expect(detail.headers.get("cache-control")).toContain("no-store")
+          expect(photo.headers.get("cache-control")).toContain("no-store")
+          if (canRead) expect((await detail.json()).trip.title).toBe("Обновлённая поездка")
+        }
+      }
+    } finally {
+      vi.unstubAllEnvs()
+    }
+  })
+
   it.each([
     ["PUT поездки", () => tripRoute.PUT(req("/api/trips/georgia", { method: "PUT", json: makeTrip() }), ctx({ id: "georgia" }))],
     ["DELETE поездки", () => tripRoute.DELETE(req("/api/trips/japan-2025", { method: "DELETE" }), ctx({ id: "japan-2025" }))],

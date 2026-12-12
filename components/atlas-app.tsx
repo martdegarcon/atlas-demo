@@ -154,7 +154,7 @@ export function AtlasApp({ initialTrips, isAdmin, loginEnabled, isGuest = false,
     const prev = trips
     const sorted = sortTrips(next)
     setTrips(sorted)
-    queue.current = queue.current.then(async () => {
+    const pending = queue.current.then(async () => {
       try {
         for (const id of ids) {
           const trip = sorted.find((x) => x.id === id)
@@ -165,11 +165,15 @@ export function AtlasApp({ initialTrips, isAdmin, loginEnabled, isGuest = false,
             await api.deleteTrip(id)
           }
         }
+        return true
       } catch (err) {
         failed(err, prev)
+        return false
       }
     })
+    queue.current = pending
     if (message) showToast(message, { label: tr("undo"), fn: () => applyRaw(prev, sorted, ids) })
+    return pending
   }
 
   // То же для «Отменить»: возвращает прошлое состояние без нового тоста
@@ -313,9 +317,10 @@ export function AtlasApp({ initialTrips, isAdmin, loginEnabled, isGuest = false,
   }
 
   function saveTrip(tripId: string, patch: Partial<Trip>) {
-    apply(trips.map((x) => (x.id === tripId ? { ...x, ...patch } : x)), [tripId])
+    const saved = apply(trips.map((x) => (x.id === tripId ? { ...x, ...patch } : x)), [tripId])
     if (activeTripId === tripId && patch.country) setActiveCountry(patch.country)
-    setEditor(null); showToast(tr("saved"))
+    setEditor(null)
+    void saved.then((ok) => { if (ok) showToast(tr("saved")) })
   }
 
   function deleteTrip(tripId: string) {

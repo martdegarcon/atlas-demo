@@ -31,12 +31,12 @@ describe("сводка поездки", () => {
 })
 
 describe("карточка PNG", () => {
-  it("1080×1350 для публичной поездки, с кешем", async () => {
+  it("1080×1350 для публичной поездки без длительного кеша", async () => {
     await upsertTrip(makeTrip())
     const res = await cardRoute.GET(new Request("http://x"), ctx("georgia"))
     expect(res.status).toBe(200)
     expect(res.headers.get("content-type")).toBe("image/png")
-    expect(res.headers.get("cache-control")).toContain("public")
+    expect(res.headers.get("cache-control")).toContain("no-store")
     expect(pngSize(Buffer.from(await res.arrayBuffer()))).toEqual({ w: 1080, h: 1350 })
   }, 60000)
 
@@ -68,6 +68,7 @@ describe("карточка PNG", () => {
 describe("OG-картинка ссылки", () => {
   it("1200×630 для публичной поездки и заглушка для несуществующей", async () => {
     const ok = await ogImage.default({ params: Promise.resolve({ slug: "japan-2025" }) })
+    expect(ok.headers.get("cache-control")).toContain("no-store")
     expect(pngSize(Buffer.from(await ok.arrayBuffer()))).toEqual({ w: 1200, h: 630 })
     const missing = await ogImage.default({ params: Promise.resolve({ slug: "nope" }) })
     expect(missing.status).toBe(200)

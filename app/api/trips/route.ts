@@ -4,10 +4,10 @@ import { parseBulk, parseTrip } from "@/lib/validate"
 
 export const dynamic = "force-dynamic"
 
-// Список поездок: гостю — только публичные, владельцу — все
+// Список поездок с учётом роли посетителя.
 export async function GET() {
   const trips = await listTrips(await tripAccess())
-  return Response.json({ trips })
+  return Response.json({ trips }, { headers: { "cache-control": "private, no-store" } })
 }
 
 // Новая поездка

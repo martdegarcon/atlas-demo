@@ -7,10 +7,10 @@ import { getTripById } from "@/lib/trips-repo"
 export async function GET(_req: Request, { params }: { params: Promise<{ id: string }> }) {
   const { id } = await params
   const trip = await getTripById(id, { includePrivate: await isAdmin() })
-  if (!trip) return new Response("Not found", { status: 404 })
+  if (!trip) return new Response("Not found", { status: 404, headers: { "cache-control": "private, no-store" } })
   const img = await renderCard(trip, "story")
   const headers = new Headers(img.headers)
-  headers.set("cache-control", trip.isPublic ? "public, max-age=300" : "private, no-store")
+  headers.set("cache-control", "private, no-store")
   headers.set("content-disposition", `inline; filename="atlas-${trip.slug || trip.id}.png"`)
   return new Response(img.body, { headers })
 }

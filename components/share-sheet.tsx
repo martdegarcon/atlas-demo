@@ -46,6 +46,7 @@ export function ShareSheet({ trip, cityId, lang, isAdmin, onClose, onToast, onMa
   onMakePublic: () => void
 }) {
   const city = cityId ? trip.cities.find((c) => c.id === cityId) : null
+  const guestLink = !trip.isPublic && !!trip.isGuestVisible && isAdmin
   const slug = trip.slug
   const url = slug && typeof window !== "undefined"
     ? `${window.location.origin}/t/${slug}${city ? `?city=${encodeURIComponent(city.id)}` : ""}`
@@ -63,7 +64,7 @@ export function ShareSheet({ trip, cityId, lang, isAdmin, onClose, onToast, onMa
 
   async function sendLink() {
     if (navigator.share) {
-      try { await navigator.share({ title: city ? city.name : trip.title, url }); return } catch (e) {
+      try { await navigator.share({ title: guestLink ? t(lang, "shareTrip") : city ? city.name : trip.title, url }); return } catch (e) {
         if ((e as Error)?.name === "AbortError") return
       }
     }
@@ -75,9 +76,9 @@ export function ShareSheet({ trip, cityId, lang, isAdmin, onClose, onToast, onMa
       <div className="flex flex-col gap-3">
         <div className={sectionCls}>
           <div className={headCls}><LinkIcon size={18} />{t(lang, "shareLinkTitle")}</div>
-          {trip.isPublic ? (
+          {trip.isPublic || guestLink ? (
             <>
-              <p className={hintCls}>{t(lang, "shareLinkHint")}</p>
+              <p className={hintCls}>{t(lang, guestLink ? "guestLinkHint" : "shareLinkHint")}</p>
               <div className="mt-3 truncate rounded-[12px] bg-black/10 px-3 py-2 font-mono text-[11px] text-muted-foreground dark:bg-white/5">{url || "…"}</div>
               <div className="mt-3 flex gap-2">
                 <button type="button" className={ghostBtn} disabled={!url} onClick={copyLink}><CopyIcon size={16} />{t(lang, "copyLink")}</button>

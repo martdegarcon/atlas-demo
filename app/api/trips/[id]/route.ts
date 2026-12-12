@@ -7,7 +7,8 @@ export const dynamic = "force-dynamic"
 export async function GET(_req: Request, { params }: { params: Promise<{ id: string }> }) {
   const { id } = await params
   const trip = await getTripById(id, await tripAccess())
-  return trip ? Response.json({ trip }) : Response.json({ error: "not_found" }, { status: 404 })
+  const headers = { "cache-control": "private, no-store" }
+  return trip ? Response.json({ trip }, { headers }) : Response.json({ error: "not_found" }, { status: 404, headers })
 }
 
 // Сохранить поездку целиком (создаёт, если её нет — так работает «Отменить» после удаления)
